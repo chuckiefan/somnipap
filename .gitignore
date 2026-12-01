@@ -1,0 +1,27 @@
+# Gradle
+.gradle/
+build/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Kotlin
+.kotlin/
+
+# macOS
+.DS_Store
+
+# 本地规划文档(含个人信息与开发计划,不入库)
+docs/PLANNING.md
+
+# 本地运行数据
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# 补丁残留
+*.orig
+*.rej

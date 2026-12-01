@@ -1,0 +1,5 @@
+dependencies {
+    implementation project(':somnipap-core')
+    implementation libs.sqlite.jdbc
+    // 阶段 3:接入 Flyway(SQLite 支持模块的坐标届时核实)
+}

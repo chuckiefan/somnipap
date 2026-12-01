@@ -1,0 +1,8 @@
+* text=auto
+
+# Windows 批处理必须保持 CRLF;shell 脚本必须保持 LF
+*.bat text eol=crlf
+gradlew text eol=lf
+*.sh text eol=lf
+
+*.jar binary

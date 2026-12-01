@@ -1,0 +1,10 @@
+rootProject.name = 'somnipap'
+
+include(
+        'somnipap-edf',
+        'somnipap-core',
+        'somnipap-resmed',
+        'somnipap-store',
+        'somnipap-mcp',
+        'somnipap-cli',
+)

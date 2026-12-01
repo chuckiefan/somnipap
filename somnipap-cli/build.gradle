@@ -1,0 +1,8 @@
+dependencies {
+    implementation project(':somnipap-core')
+    implementation project(':somnipap-edf')
+    implementation project(':somnipap-resmed')
+    implementation project(':somnipap-store')
+    implementation project(':somnipap-mcp')
+    implementation libs.picocli
+}

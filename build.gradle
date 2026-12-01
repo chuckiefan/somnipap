@@ -1,0 +1,41 @@
+plugins {
+    alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.spotless) apply false
+}
+
+version = '0.1.0-SNAPSHOT'
+
+// 六个子项目共用 Kotlin JVM 21 工具链、Spotless(ktlint)、JaCoCo 与 JUnit 5;
+// 各模块差异只写在模块自己的 build.gradle 里。
+subprojects {
+    apply plugin: 'org.jetbrains.kotlin.jvm'
+    apply plugin: 'com.diffplug.spotless'
+    apply plugin: 'jacoco'
+
+    group = 'com.chuckiefan.somnipap'
+    version = rootProject.version
+
+    repositories {
+        mavenCentral()
+    }
+
+    kotlin {
+        jvmToolchain(21)
+    }
+
+    tasks.withType(Test).configureEach {
+        useJUnitPlatform()
+    }
+
+    dependencies {
+        testImplementation(platform(libs.junit.bom))
+        testImplementation(libs.junit.jupiter)
+        testImplementation(libs.assertj.core)
+    }
+
+    spotless {
+        kotlin {
+            ktlint()
+        }
+    }
+}

@@ -1,0 +1,3 @@
+// 通用 EDF/EDF+ 读取封装。
+// 阶段 1:接入底层 EDF 库(EDFlib-Java,BSD-3)。它不在 Maven Central,
+// 接入方式届时确定(JitPack 或 vendored jar + 许可声明)。

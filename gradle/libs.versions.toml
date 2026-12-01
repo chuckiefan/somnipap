@@ -1,0 +1,28 @@
+# 依赖版本统一登记。脚手架阶段(阶段 0)只使用工具链相关条目;
+# 带"阶段 N"注释的条目为坐标已核实、按实施计划接入的预登记。
+
+[versions]
+kotlin = "2.2.0"
+spotless = "8.12.0"
+junit = "5.12.2"
+assertj = "3.27.7"
+
+# 预登记:阶段 3(store)
+sqlite = "3.54.1.0"
+# 预登记:阶段 4(mcp)
+mcpSdk = "2.2.0"
+# 预登记:阶段 2 起(cli)
+picocli = "4.7.7"
+
+[libraries]
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
+
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
+mcp-sdk = { module = "io.modelcontextprotocol.sdk:mcp", version.ref = "mcpSdk" }
+picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
