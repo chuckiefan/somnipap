@@ -1,4 +1,4 @@
-package com.chuckiefan.somnipap.edf
+package com.chuckiefan.somnipap.edf.api.model
 
 /**
  * EDF/EDF+ 文件主头(256 字节)解析结果。

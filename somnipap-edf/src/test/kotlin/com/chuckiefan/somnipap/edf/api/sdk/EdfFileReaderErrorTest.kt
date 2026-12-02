@@ -1,5 +1,6 @@
-package com.chuckiefan.somnipap.edf
+package com.chuckiefan.somnipap.edf.api.sdk
 
+import com.chuckiefan.somnipap.edf.api.EdfReadException
 import com.chuckiefan.somnipap.edf.testing.TestFixtures
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -79,7 +80,7 @@ class EdfFileReaderErrorTest {
         TestFixtures.writeEdfPlus(file)
 
         EdfFileReader.open(file).use { reader ->
-            // 标注通道不在信号清单中,按数据信号序号访问即为越界
+            /* 标注通道不在信号清单中,按数据信号序号访问即为越界 */
             assertThatThrownBy { reader.readRecord(1, 0) }
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("越界")

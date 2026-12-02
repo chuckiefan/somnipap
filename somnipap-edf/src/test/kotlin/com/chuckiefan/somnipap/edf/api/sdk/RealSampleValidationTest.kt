@@ -1,4 +1,4 @@
-package com.chuckiefan.somnipap.edf
+package com.chuckiefan.somnipap.edf.api.sdk
 
 import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.api.Test
@@ -28,45 +28,51 @@ class RealSampleValidationTest {
         val root = Path.of(samples)
         Assumptions.assumeTrue(Files.exists(root), "样本路径不存在:$root")
 
-        val files: List<Path> =
-            if (Files.isRegularFile(root)) {
-                listOf(root)
-            } else {
-                Files.walk(root).use { stream ->
-                    stream
-                        .filter { Files.isRegularFile(it) }
-                        .filter {
-                            it.fileName
-                                .toString()
-                                .lowercase()
-                                .endsWith(".edf")
-                        }.sorted()
-                        .collect(Collectors.toList())
-                }
-            }
+        val files = collectEdfFiles(root)
         Assumptions.assumeTrue(files.isNotEmpty(), "样本目录中没有 .edf 文件:$root")
 
         println("真实样本验证:共 ${files.size} 个 EDF 文件")
-        files.forEach { file ->
-            EdfFileReader.open(file).use { reader ->
-                val h = reader.header
+        files.forEach { reportFile(it) }
+    }
+
+    /* 收集样本路径:单文件直接用,目录则递归收集全部 .edf 并排序 */
+    private fun collectEdfFiles(root: Path): List<Path> {
+        if (Files.isRegularFile(root)) {
+            return listOf(root)
+        }
+        return Files.walk(root).use { stream ->
+            stream
+                .filter { Files.isRegularFile(it) }
+                .filter {
+                    it.fileName
+                        .toString()
+                        .lowercase()
+                        .endsWith(".edf")
+                }.sorted()
+                .collect(Collectors.toList())
+        }
+    }
+
+    /* 打开单个样本,打印头部摘要与信号清单并做基本一致性校验 */
+    private fun reportFile(file: Path) {
+        EdfFileReader.open(file).use { reader ->
+            val h = reader.header
+            println(
+                "[${file.fileName}] ${h.fileType},${h.recordCount} 条记录 × ${h.recordDurationSeconds}s," +
+                    "起始 ${h.startAt},${h.signalCount} 个信号,标注 ${reader.annotations.size} 条",
+            )
+            assertSignalListValid(reader)
+            reader.signals.forEach { s ->
                 println(
-                    "[${file.fileName}] ${h.fileType},${h.recordCount} 条记录 × ${h.recordDurationSeconds}s," +
-                        "起始 ${h.startAt},${h.signalCount} 个信号,标注 ${reader.annotations.size} 条",
+                    "  #${s.index} \"${s.label}\" ${s.sampleRateHz} Hz ${s.physicalUnit}," +
+                        "${s.samplesPerRecord} 样本/记录,共 ${s.totalSamples} 样本",
                 )
-                // 基本一致性:信号清单完整,每个信号有名称与有效采样定义
-                assertThatSignalListValid(reader)
-                reader.signals.forEach { s ->
-                    println(
-                        "  #${s.index} \"${s.label}\" ${s.sampleRateHz} Hz ${s.physicalUnit}," +
-                            "${s.samplesPerRecord} 样本/记录,共 ${s.totalSamples} 样本",
-                    )
-                }
             }
         }
     }
 
-    private fun assertThatSignalListValid(reader: EdfFileReader) {
+    /* 基本一致性:信号清单完整,每个信号有名称与有效采样定义 */
+    private fun assertSignalListValid(reader: EdfFileReader) {
         check(reader.header.signalCount == reader.signals.size) {
             "signalCount 与信号清单长度不一致:${reader.header.signalCount} vs ${reader.signals.size}"
         }

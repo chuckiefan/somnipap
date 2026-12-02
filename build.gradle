@@ -39,7 +39,11 @@ subprojects {
 
     spotless {
         kotlin {
+            // 显式指向仓库根的 .editorconfig(spotless 默认不向上层目录查找);
+            // disabled 属性经 editorConfigOverride 直接注入,确保 ktlint 收到
             ktlint()
+                .setEditorConfigPath(rootProject.file('.editorconfig'))
+                .editorConfigOverride(['ktlint_standard_no-single-line-block-comment': 'disabled'])
         }
     }
 

@@ -1,4 +1,4 @@
-package com.chuckiefan.somnipap.edf
+package com.chuckiefan.somnipap.edf.api.model
 
 /**
  * 录制起始时间,取自文件头。EDF 头部不带时区信息,这里保持设备本地时间原样,

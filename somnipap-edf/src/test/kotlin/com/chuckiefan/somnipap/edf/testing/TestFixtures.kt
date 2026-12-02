@@ -39,16 +39,7 @@ object TestFixtures {
             (0 until RECORDS).map { r ->
                 FixtureRecord(samples = listOf(flowSamples(r), pressureSamples(r)))
             }
-        EdfFixtureWriter.write(
-            path = path,
-            patient = "FIXTURE PATIENT",
-            recording = "FIXTURE RECORDING",
-            reserved = null,
-            start = START,
-            recordDurationSeconds = 1,
-            signals = signals,
-            records = records,
-        )
+        EdfFixtureWriter.write(plainSpec(path, signals, records))
     }
 
     /**
@@ -67,16 +58,7 @@ object TestFixtures {
                     }
                 FixtureRecord(samples = listOf(ShortArray(2) { i -> (r * 2 + i).toShort() }), annotations = annotations)
             }
-        EdfFixtureWriter.write(
-            path = path,
-            patient = "PT-001 M 01-JAN-1980 Tester",
-            recording = "Startdate 30-NOV-2026 ADMINCODE TECHNICIAN EQUIPMENT SRN=123456",
-            reserved = "EDF+C",
-            start = START,
-            recordDurationSeconds = 1,
-            signals = listOf(FixtureSignal(label = "Spo2", unit = "%", samplesPerRecord = 2)),
-            records = records,
-        )
+        EdfFixtureWriter.write(plusSpec(path, records))
     }
 
     /**
@@ -84,33 +66,67 @@ object TestFixtures {
      * 用于验证物理量程换算与预滤波等子头字段。
      */
     fun writeScalingEdf(path: Path) {
-        EdfFixtureWriter.write(
-            path = path,
-            patient = "FIXTURE PATIENT",
-            recording = "FIXTURE RECORDING",
-            reserved = null,
-            start = START,
-            recordDurationSeconds = 1,
-            signals =
-                listOf(
-                    FixtureSignal(
-                        label = "Scal",
-                        unit = "degC",
-                        samplesPerRecord = 1,
-                        physicalMinimum = -10.0,
-                        physicalMaximum = 10.0,
-                        digitalMinimum = -100,
-                        digitalMaximum = 100,
-                        transducer = "thermistor",
-                        preFiltering = "HP:0.1Hz",
-                    ),
-                ),
-            records =
-                listOf(
-                    FixtureRecord(samples = listOf(shortArrayOf(-100))),
-                    FixtureRecord(samples = listOf(shortArrayOf(0))),
-                    FixtureRecord(samples = listOf(shortArrayOf(100))),
-                ),
-        )
+        EdfFixtureWriter.write(scalingSpec(path))
     }
+
+    /* 普通夹具的写出定义:公共头部字段在此归一 */
+    private fun plainSpec(
+        path: Path,
+        signals: List<FixtureSignal>,
+        records: List<FixtureRecord>,
+    ): FixtureSpec = FixtureSpec(
+        path = path,
+        patient = "FIXTURE PATIENT",
+        recording = "FIXTURE RECORDING",
+        reserved = null,
+        start = START,
+        recordDurationSeconds = 1,
+        signals = signals,
+        records = records,
+    )
+
+    /* EDF+ 夹具的写出定义 */
+    private fun plusSpec(
+        path: Path,
+        records: List<FixtureRecord>,
+    ): FixtureSpec = FixtureSpec(
+        path = path,
+        patient = "PT-001 M 01-JAN-1980 Tester",
+        recording = "Startdate 30-NOV-2026 ADMINCODE TECHNICIAN EQUIPMENT SRN=123456",
+        reserved = "EDF+C",
+        start = START,
+        recordDurationSeconds = 1,
+        signals = listOf(FixtureSignal(label = "Spo2", unit = "%", samplesPerRecord = 2)),
+        records = records,
+    )
+
+    /** 量程夹具的信号定义:数字值 -100/0/100 映射物理值 -10/0/10 */
+    private fun scalingSignal(): FixtureSignal = FixtureSignal(
+        label = "Scal",
+        unit = "degC",
+        samplesPerRecord = 1,
+        physicalMinimum = -10.0,
+        physicalMaximum = 10.0,
+        digitalMinimum = -100,
+        digitalMaximum = 100,
+        transducer = "thermistor",
+        preFiltering = "HP:0.1Hz",
+    )
+
+    /* 量程夹具的写出定义 */
+    private fun scalingSpec(path: Path): FixtureSpec = FixtureSpec(
+        path = path,
+        patient = "FIXTURE PATIENT",
+        recording = "FIXTURE RECORDING",
+        reserved = null,
+        start = START,
+        recordDurationSeconds = 1,
+        signals = listOf(scalingSignal()),
+        records =
+        listOf(
+            FixtureRecord(samples = listOf(shortArrayOf(-100))),
+            FixtureRecord(samples = listOf(shortArrayOf(0))),
+            FixtureRecord(samples = listOf(shortArrayOf(100))),
+        ),
+    )
 }

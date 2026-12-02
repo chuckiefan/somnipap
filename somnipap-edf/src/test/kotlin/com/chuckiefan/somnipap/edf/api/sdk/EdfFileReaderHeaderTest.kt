@@ -1,5 +1,7 @@
-package com.chuckiefan.somnipap.edf
+package com.chuckiefan.somnipap.edf.api.sdk
 
+import com.chuckiefan.somnipap.edf.api.model.EdfFileType
+import com.chuckiefan.somnipap.edf.api.model.EdfStartDateTime
 import com.chuckiefan.somnipap.edf.testing.TestFixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -21,7 +23,7 @@ class EdfFileReaderHeaderTest {
             assertThat(h.fileType).isEqualTo(EdfFileType.EDF)
             assertThat(h.patient).isEqualTo("FIXTURE PATIENT")
             assertThat(h.recording).isEqualTo("FIXTURE RECORDING")
-            // EDF+ 子字段在普通 EDF 中全部为空
+            /* EDF+ 子字段在普通 EDF 中全部为空 */
             assertThat(h.patientCode).isEmpty()
             assertThat(h.gender).isEmpty()
             assertThat(h.birthDate).isEmpty()
@@ -48,12 +50,12 @@ class EdfFileReaderHeaderTest {
         EdfFileReader.open(file).use { reader ->
             val h = reader.header
             assertThat(h.fileType).isEqualTo(EdfFileType.EDF_PLUS)
-            // EDF+ 按规范把患者/录制原文拆为子字段,原文字段为空串
+            /* EDF+ 按规范把患者/录制原文拆为子字段,原文字段为空串 */
             assertThat(h.patient).isEmpty()
             assertThat(h.recording).isEmpty()
             assertThat(h.patientCode).isEqualTo("PT-001")
             assertThat(h.gender).isEqualTo("Male")
-            // 库把出生日期转写为小写月份缩写
+            /* 库把出生日期转写为小写月份缩写 */
             assertThat(h.birthDate).isEqualTo("01 jan 1980")
             assertThat(h.patientName).isEqualTo("Tester")
             assertThat(h.administrationCode).isEqualTo("ADMINCODE")
@@ -63,7 +65,7 @@ class EdfFileReaderHeaderTest {
             assertThat(h.reserved).isEqualTo("EDF+C")
             assertThat(h.recordCount).isEqualTo(10)
             assertThat(h.recordDurationSeconds).isEqualTo(1.0)
-            // 数据信号 1 个,标注通道不计入
+            /* 数据信号 1 个,标注通道不计入 */
             assertThat(h.signalCount).isEqualTo(1)
             assertThat(h.durationSeconds).isEqualTo(10.0)
         }

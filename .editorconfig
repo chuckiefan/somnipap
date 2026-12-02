@@ -8,6 +8,10 @@ trim_trailing_whitespace = true
 
 [*.kt]
 indent_size = 4
+# 用 intellij_idea 风格(ktlint 默认的 ktlint_official 偏好把换行表达式体拼回单行)
+ktlint_code_style = intellij_idea
+# 项目规范要求只用多行注释(docs/agents/kotlin-code-style.md),禁用改写 /* */ 为 // 的规则
+ktlint_standard_no-single-line-block-comment = disabled
 
 [*.gradle]
 indent_size = 4

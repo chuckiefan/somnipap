@@ -1,4 +1,4 @@
-package com.chuckiefan.somnipap.edf
+package com.chuckiefan.somnipap.edf.api
 
 /** EDF 文件打开或读取失败:文件不存在、格式错误、读取越界等。 */
 class EdfReadException(

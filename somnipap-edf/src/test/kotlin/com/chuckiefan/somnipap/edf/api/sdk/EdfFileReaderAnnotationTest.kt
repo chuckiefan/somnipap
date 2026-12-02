@@ -1,4 +1,4 @@
-package com.chuckiefan.somnipap.edf
+package com.chuckiefan.somnipap.edf.api.sdk
 
 import com.chuckiefan.somnipap.edf.testing.TestFixtures
 import org.assertj.core.api.Assertions.assertThat
@@ -17,7 +17,7 @@ class EdfFileReaderAnnotationTest {
         TestFixtures.writeEdfPlus(file)
 
         EdfFileReader.open(file).use { reader ->
-            // 时间基准标注不属于业务标注,不进入列表
+            /* 时间基准标注不属于业务标注,不进入列表 */
             assertThat(reader.annotations).hasSize(3)
 
             assertThat(reader.annotations[0].onsetSeconds).isEqualTo(2.0)

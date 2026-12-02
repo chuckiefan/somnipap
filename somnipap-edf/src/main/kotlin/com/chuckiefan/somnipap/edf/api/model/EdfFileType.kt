@@ -1,4 +1,4 @@
-package com.chuckiefan.somnipap.edf
+package com.chuckiefan.somnipap.edf.api.model
 
 /**
  * EDF 文件类型。EDF 为 16 位数据,EDF+ 在其上扩展了标注通道;

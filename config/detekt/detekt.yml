@@ -19,6 +19,11 @@ complexity:
     # 方法行数与圈复杂度已逐方法约束,函数数量本身不构成问题,关闭
     active: false
 
+style:
+  MaxLineLength:
+    # 与 ktlint 的 140 上限保持一致,行宽只认一个标准
+    maxLineLength: 140
+
 exceptions:
   TooGenericExceptionCaught:
     # wrapper 包是本项目与第三方库的边界,损坏文件触发的异常类型不可枚举,

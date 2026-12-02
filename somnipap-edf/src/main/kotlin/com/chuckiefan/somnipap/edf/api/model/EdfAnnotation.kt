@@ -1,4 +1,4 @@
-package com.chuckiefan.somnipap.edf
+package com.chuckiefan.somnipap.edf.api.model
 
 /** EDF+ 标注:一个带起始时刻(可带时长)的文本说明,如呼吸事件标注。 */
 data class EdfAnnotation(

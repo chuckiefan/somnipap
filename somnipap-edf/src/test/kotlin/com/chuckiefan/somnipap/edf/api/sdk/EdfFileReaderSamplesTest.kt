@@ -1,4 +1,4 @@
-package com.chuckiefan.somnipap.edf
+package com.chuckiefan.somnipap.edf.api.sdk
 
 import com.chuckiefan.somnipap.edf.testing.TestFixtures
 import org.assertj.core.api.Assertions.assertThat
@@ -21,7 +21,7 @@ class EdfFileReaderSamplesTest {
             for (r in 0 until TestFixtures.RECORDS) {
                 val expectedFlow = TestFixtures.flowSamples(r).map { it.toDouble() }.toDoubleArray()
                 val expectedPressure = TestFixtures.pressureSamples(r).map { it.toDouble() }.toDoubleArray()
-                // 同一记录读两次,结果一致(每次读取独立定位)
+                /* 同一记录读两次,结果一致(每次读取独立定位) */
                 assertThat(reader.readRecord(0, r.toLong())).containsExactly(*expectedFlow)
                 assertThat(reader.readRecord(0, r.toLong())).containsExactly(*expectedFlow)
                 assertThat(reader.readRecord(1, r.toLong())).containsExactly(*expectedPressure)
@@ -79,7 +79,7 @@ class EdfFileReaderSamplesTest {
         TestFixtures.writeScalingEdf(file)
 
         EdfFileReader.open(file).use { reader ->
-            // 数字值 -100/0/100 → 物理值 -10/0/10(浮点换算,按精度断言)
+            /* 数字值 -100/0/100 → 物理值 -10/0/10(浮点换算,按精度断言) */
             val values = reader.samples(0).toList()
             assertThat(values).hasSize(3)
             assertThat(values[0]).isCloseTo(-10.0, within(1e-9))

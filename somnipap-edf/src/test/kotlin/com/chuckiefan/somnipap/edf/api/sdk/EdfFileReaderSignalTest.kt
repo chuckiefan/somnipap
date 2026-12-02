@@ -1,4 +1,4 @@
-package com.chuckiefan.somnipap.edf
+package com.chuckiefan.somnipap.edf.api.sdk
 
 import com.chuckiefan.somnipap.edf.testing.TestFixtures
 import org.assertj.core.api.Assertions.assertThat
@@ -63,7 +63,7 @@ class EdfFileReaderSignalTest {
         TestFixtures.writeEdfPlus(file)
 
         EdfFileReader.open(file).use { reader ->
-            // 标注通道不属于数据信号,不进入清单,标注统一走 annotations
+            /* 标注通道不属于数据信号,不进入清单,标注统一走 annotations */
             assertThat(reader.header.signalCount).isEqualTo(1)
             assertThat(reader.signals).hasSize(1)
             assertThat(reader.signals[0].label).isEqualTo("Spo2")

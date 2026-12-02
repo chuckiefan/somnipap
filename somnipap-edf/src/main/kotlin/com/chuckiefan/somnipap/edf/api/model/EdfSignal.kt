@@ -1,4 +1,4 @@
-package com.chuckiefan.somnipap.edf
+package com.chuckiefan.somnipap.edf.api.model
 
 /** EDF/EDF+ 信号子头(每信号 256 字节)解析结果。 */
 data class EdfSignal(

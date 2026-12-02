@@ -27,9 +27,36 @@ data class FixtureAnnotation(
 
 /** 一条数据记录:各数据信号的样本(数字值)+ 本记录携带的标注 */
 data class FixtureRecord(
-    /** 与 [EdfFixtureWriter.write] 的 signals 顺序一一对应,长度须等于各自 samplesPerRecord */
+    /** 与 [FixtureSpec.signals] 的顺序一一对应,长度须等于各自 samplesPerRecord */
     val samples: List<ShortArray>,
     val annotations: List<FixtureAnnotation> = emptyList(),
+)
+
+/** 一次 EDF 写出的完整定义,由 [EdfFixtureWriter.write] 消费 */
+data class FixtureSpec(
+    val path: Path,
+    val patient: String,
+    val recording: String,
+    /** 传 "EDF+C" 生成 EDF+(自动追加标注通道),传 null 生成普通 EDF */
+    val reserved: String?,
+    val start: LocalDateTime,
+    val recordDurationSeconds: Long,
+    val signals: List<FixtureSignal>,
+    val records: List<FixtureRecord>,
+) {
+    /** 是否按 EDF+ 写出 */
+    val plus: Boolean
+        get() = reserved != null && reserved.startsWith("EDF+")
+}
+
+/** 文件布局:由标注内容与信号清单推导的尺寸信息 */
+private data class FixtureLayout(
+    /** 每条数据记录的标注通道内容(TAL 字节序列),普通 EDF 为空 */
+    val annotationTals: List<List<Byte>>,
+    /** 标注通道每记录采样数(字节按 16 位对齐后的半数),普通 EDF 为 0 */
+    val annotationSamplesPerRecord: Int,
+    /** 主头声明的信号总数(含 EDF+ 标注通道) */
+    val totalSignals: Int,
 )
 
 /**
@@ -50,112 +77,163 @@ data class FixtureRecord(
  */
 object EdfFixtureWriter {
     private const val ANNOTATION_LABEL = "EDF Annotations "
-    private val CTRL_MARK: Byte = 20
-    private val CTRL_DURATION: Byte = 21
-    private val TAL_END: Byte = 0
+    private const val CTRL_MARK: Byte = 20
+    private const val CTRL_DURATION: Byte = 21
+    private const val TAL_END: Byte = 0
 
     /**
-     * 写出 EDF 文件。reserved 传 "EDF+C" 即生成 EDF+(自动追加标注通道),
+     * 写出 EDF 文件。spec.reserved 传 "EDF+C" 即生成 EDF+(自动追加标注通道),
      * 传 null 生成普通 EDF(忽略各记录的标注)。
      */
-    fun write(
-        path: Path,
-        patient: String,
-        recording: String,
-        reserved: String?,
-        start: LocalDateTime,
-        recordDurationSeconds: Long,
-        signals: List<FixtureSignal>,
-        records: List<FixtureRecord>,
-    ) {
-        require(signals.isNotEmpty()) { "至少要有一个数据信号" }
-        require(records.isNotEmpty()) { "至少要有一条数据记录" }
-        val edfPlus = reserved != null && reserved.startsWith("EDF+")
-        records.forEachIndexed { r, record ->
-            require(record.samples.size == signals.size) {
-                "记录 $r 的样本数组数 ${record.samples.size} 与信号数 ${signals.size} 不一致"
+    fun write(spec: FixtureSpec) {
+        validate(spec)
+        val layout = layoutOf(spec)
+        FileOutputStream(spec.path.toFile()).use { out ->
+            writeHeader(out, spec, layout)
+            writeSignalSubheaders(out, spec, layout)
+            writeDataRecords(out, spec, layout)
+        }
+    }
+
+    /* 校验定义与样本形状的一致性 */
+    private fun validate(spec: FixtureSpec) {
+        require(spec.signals.isNotEmpty()) { "至少要有一个数据信号" }
+        require(spec.records.isNotEmpty()) { "至少要有一条数据记录" }
+        spec.records.forEachIndexed { r, record ->
+            require(record.samples.size == spec.signals.size) {
+                "记录 $r 的样本数组数 ${record.samples.size} 与信号数 ${spec.signals.size} 不一致"
             }
-            signals.forEachIndexed { s, signal ->
+            spec.signals.forEachIndexed { s, signal ->
                 require(record.samples[s].size == signal.samplesPerRecord) {
                     "记录 $r 信号 $s(${signal.label})的样本数 ${record.samples[s].size} 与定义 ${signal.samplesPerRecord} 不一致"
                 }
             }
-            if (!edfPlus) {
+            if (!spec.plus) {
                 require(record.annotations.isEmpty()) { "普通 EDF 不携带标注,记录 $r 传入了标注" }
             }
         }
+    }
 
-        // 每条记录的标注通道内容:时间基准标注 + 本记录携带的标注,按 TAL 语法串接
-        val annotationTals =
-            records.mapIndexed { recordIndex, record ->
-                val bytes = ArrayList<Byte>()
-                bytes += tal(recordIndex * recordDurationSeconds.toDouble(), null, "")
-                record.annotations.forEach { bytes += tal(it.onsetSeconds, it.durationSeconds, it.text) }
-                bytes.toByteArray()
+    /* 按标注内容与信号清单推导布局:普通 EDF 只有数据信号,EDF+ 追加标注通道 */
+    private fun layoutOf(spec: FixtureSpec): FixtureLayout {
+        if (!spec.plus) {
+            return FixtureLayout(emptyList(), 0, spec.signals.size)
+        }
+        val tals = spec.records.mapIndexed { r, record -> recordTals(r, record, spec.recordDurationSeconds) }
+        val bytesPerRecord = (tals.maxOf { it.size } + 1) / 2 * 2
+        return FixtureLayout(
+            annotationTals = tals,
+            annotationSamplesPerRecord = bytesPerRecord / 2,
+            totalSignals = spec.signals.size + 1,
+        )
+    }
+
+    /* 主头 256 字节;头部大小按"主头 1 + 每信号 256 字节"计算 */
+    private fun writeHeader(
+        out: FileOutputStream,
+        spec: FixtureSpec,
+        layout: FixtureLayout,
+    ) {
+        out.write(text("0", 8))
+        out.write(text(spec.patient, 80))
+        out.write(text(spec.recording, 80))
+        out.write(text("%02d.%02d.%02d".format(spec.start.dayOfMonth, spec.start.monthValue, spec.start.year % 100), 8))
+        out.write(text("%02d.%02d.%02d".format(spec.start.hour, spec.start.minute, spec.start.second), 8))
+        out.write(number((1 + layout.totalSignals) * 256L, 8))
+        out.write(text(spec.reserved ?: "", 44))
+        out.write(number(spec.records.size.toLong(), 8))
+        out.write(number(spec.recordDurationSeconds, 8))
+        out.write(number(layout.totalSignals.toLong(), 4))
+    }
+
+    /*
+     * 信号子头区按字段优先存放:先写所有信号的同一字段,再写下一字段;
+     * EDF+ 在数据信号之后追加标注通道(换能器与预滤波字段必须全空格,
+     * 量程为 16 位数字全幅)。
+     */
+    private fun writeSignalSubheaders(
+        out: FileOutputStream,
+        spec: FixtureSpec,
+        layout: FixtureLayout,
+    ) {
+        val channels = allChannels(spec, layout)
+        writeHeadSubheaderFields(out, channels)
+        writeTailSubheaderFields(out, channels)
+    }
+
+    /* 子头前段字段:标签/换能器/单位/物理量程,先写所有信号的同一字段再写下一字段 */
+    private fun writeHeadSubheaderFields(
+        out: FileOutputStream,
+        channels: List<FixtureSignal>,
+    ) {
+        channels.forEach { out.write(text(it.label, 16)) }
+        channels.forEach { out.write(text(it.transducer, 80)) }
+        channels.forEach { out.write(text(it.unit, 8)) }
+        channels.forEach { out.write(number(it.physicalMinimum, 8)) }
+        channels.forEach { out.write(number(it.physicalMaximum, 8)) }
+    }
+
+    /* 子头后段字段:数字量程/预滤波/采样数/保留 */
+    private fun writeTailSubheaderFields(
+        out: FileOutputStream,
+        channels: List<FixtureSignal>,
+    ) {
+        channels.forEach { out.write(number(it.digitalMinimum.toLong(), 8)) }
+        channels.forEach { out.write(number(it.digitalMaximum.toLong(), 8)) }
+        channels.forEach { out.write(text(it.preFiltering, 80)) }
+        channels.forEach { out.write(number(it.samplesPerRecord.toLong(), 8)) }
+        channels.forEach { out.write(text("", 32)) }
+    }
+
+    /* 子头写出的通道清单:数据信号,EDF+ 追加标注通道 */
+    private fun allChannels(
+        spec: FixtureSpec,
+        layout: FixtureLayout,
+    ): List<FixtureSignal> = if (spec.plus) {
+        spec.signals + annotationChannel(layout.annotationSamplesPerRecord)
+    } else {
+        spec.signals
+    }
+
+    /* EDF+ 标注通道的子头定义 */
+    private fun annotationChannel(samplesPerRecord: Int): FixtureSignal = FixtureSignal(
+        label = ANNOTATION_LABEL,
+        unit = "",
+        samplesPerRecord = samplesPerRecord,
+        physicalMinimum = -32768.0,
+        physicalMaximum = 32767.0,
+        digitalMinimum = -32768,
+        digitalMaximum = 32767,
+    )
+
+    /* 数据记录区:每条记录内按信号顺序交错;EDF+ 记录尾部是标注内容加 0x00 填充 */
+    private fun writeDataRecords(
+        out: FileOutputStream,
+        spec: FixtureSpec,
+        layout: FixtureLayout,
+    ) {
+        spec.records.forEachIndexed { r, record ->
+            record.samples.forEach { samples ->
+                samples.forEach { out.writeLeShort(it.toInt()) }
             }
-        // 标注通道单记录字节数 = 全文件最长 TAL 序列向上取整到偶数(16 位样本的整数倍)
-        val annotationBytesPerRecord = if (edfPlus) (annotationTals.maxOf { it.size } + 1) / 2 * 2 else 0
-        val annotationSamplesPerRecord = annotationBytesPerRecord / 2
-        val totalSignals = signals.size + if (edfPlus) 1 else 0
-        val headerSize = 256 * (1 + totalSignals)
-
-        FileOutputStream(path.toFile()).use { out ->
-            // 主头
-            out.write(text("0", 8))
-            out.write(text(patient, 80))
-            out.write(text(recording, 80))
-            out.write(text("%02d.%02d.%02d".format(start.dayOfMonth, start.monthValue, start.year % 100), 8))
-            out.write(text("%02d.%02d.%02d".format(start.hour, start.minute, start.second), 8))
-            out.write(number(headerSize.toLong(), 8))
-            out.write(text(reserved ?: "", 44))
-            out.write(number(records.size.toLong(), 8))
-            out.write(number(recordDurationSeconds, 8))
-            out.write(number(totalSignals.toLong(), 4))
-
-            // 信号子头:EDF 按字段优先存放——先写所有信号的同一字段,再写下一字段;
-            // 各字段宽度 16/80/8/8/8/8/8/80/8/32,合计每信号 256 字节
-            signals.forEach { out.write(text(it.label, 16)) }
-            if (edfPlus) out.write(text(ANNOTATION_LABEL, 16))
-
-            signals.forEach { out.write(text(it.transducer, 80)) }
-            // EDF+ 规定标注通道的换能器与预滤波字段必须是全空格,否则底层库判为格式错误
-            if (edfPlus) out.write(text("", 80))
-
-            signals.forEach { out.write(text(it.unit, 8)) }
-            if (edfPlus) out.write(text("", 8))
-
-            signals.forEach { out.write(number(it.physicalMinimum, 8)) }
-            if (edfPlus) out.write(number(-32768.0, 8))
-
-            signals.forEach { out.write(number(it.physicalMaximum, 8)) }
-            if (edfPlus) out.write(number(32767.0, 8))
-
-            signals.forEach { out.write(number(it.digitalMinimum.toLong(), 8)) }
-            if (edfPlus) out.write(number(-32768L, 8))
-
-            signals.forEach { out.write(number(it.digitalMaximum.toLong(), 8)) }
-            if (edfPlus) out.write(number(32767L, 8))
-
-            signals.forEach { out.write(text(it.preFiltering, 80)) }
-            if (edfPlus) out.write(text("", 80))
-
-            signals.forEach { out.write(number(it.samplesPerRecord.toLong(), 8)) }
-            if (edfPlus) out.write(number(annotationSamplesPerRecord.toLong(), 8))
-
-            signals.forEach { out.write(text("", 32)) }
-            if (edfPlus) out.write(text("", 32))
-
-            // 数据记录:每条记录内按信号顺序交错
-            records.forEachIndexed { r, record ->
-                record.samples.forEach { samples ->
-                    samples.forEach { out.writeLeShort(it.toInt()) }
-                }
-                if (edfPlus) {
-                    out.write(annotationTals[r])
-                    repeat(annotationBytesPerRecord - annotationTals[r].size) { out.write(0) }
-                }
+            if (spec.plus) {
+                val tals = layout.annotationTals[r].toByteArray()
+                out.write(tals)
+                repeat(layout.annotationSamplesPerRecord * 2 - tals.size) { out.write(0) }
             }
         }
+    }
+
+    /* 每条记录的标注通道内容:时间基准标注 + 本记录携带的标注,按 TAL 语法串接 */
+    private fun recordTals(
+        recordIndex: Int,
+        record: FixtureRecord,
+        recordDurationSeconds: Long,
+    ): List<Byte> {
+        val bytes = ArrayList<Byte>()
+        bytes += tal(recordIndex * recordDurationSeconds.toDouble(), null, "")
+        record.annotations.forEach { bytes += tal(it.onsetSeconds, it.durationSeconds, it.text) }
+        return bytes
     }
 
     /**
@@ -169,7 +247,7 @@ object EdfFixtureWriter {
         text: String,
     ): List<Byte> {
         val bytes = ArrayList<Byte>()
-        // EDF+ 规定起始时刻必须带正号前缀,时长则不带
+        /* EDF+ 规定起始时刻必须带正号前缀,时长则不带 */
         bytes += ("+" + edfNumber(onsetSeconds)).toByteArray(Charsets.US_ASCII).toList()
         if (durationSeconds != null) {
             bytes += CTRL_DURATION
@@ -185,12 +263,11 @@ object EdfFixtureWriter {
     }
 
     /** EDF 数字的文本形式:整数直接写,小数带 8 位小数 */
-    private fun edfNumber(value: Double): String =
-        if (value == Math.floor(value) && !value.isInfinite()) {
-            "${value.toLong()}.00000000"
-        } else {
-            "%.8f".format(value)
-        }
+    private fun edfNumber(value: Double): String = if (value == Math.floor(value) && !value.isInfinite()) {
+        "${value.toLong()}.00000000"
+    } else {
+        "%.8f".format(value)
+    }
 
     /** 文本字段:左对齐,空格补位,超长报错 */
     private fun text(
