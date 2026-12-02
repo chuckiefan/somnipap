@@ -1,4 +1,10 @@
+// 合成 SD 卡夹具放在 testFixtures,供 cli 模块的测试共享
+apply plugin: 'java-test-fixtures'
+
 dependencies {
     implementation project(':somnipap-core')
     implementation project(':somnipap-edf')
+    // 合成卡测试复用 edf 模块的 EDF 夹具生成器
+    testImplementation(testFixtures(project(':somnipap-edf')))
+    testFixturesImplementation(testFixtures(project(':somnipap-edf')))
 }

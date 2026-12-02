@@ -5,4 +5,6 @@ dependencies {
     implementation project(':somnipap-store')
     implementation project(':somnipap-mcp')
     implementation libs.picocli
+    // dry-run 测试复用 resmed 模块的合成卡夹具
+    testImplementation(testFixtures(project(':somnipap-resmed')))
 }

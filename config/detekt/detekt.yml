@@ -23,6 +23,23 @@ style:
   MaxLineLength:
     # 与 ktlint 的 140 上限保持一致,行宽只认一个标准
     maxLineLength: 140
+  ReturnCount:
+    # 文档风格主推提前返回,默认上限 2 对提前返回过紧,放宽到 3
+    max: 3
+  MagicNumber:
+    # 默认只排除 test 目录;testFixtures 同为测试夹具(EDF 字段宽度等数字
+    # 就是格式契约本身),一并排除,生产代码保留检查
+    excludes:
+      - '**/test/**'
+      - '**/androidTest/**'
+      - '**/commonTest/**'
+      - '**/jvmTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidInstrumentedTest/**'
+      - '**/jsTest/**'
+      - '**/iosTest/**'
+      - '**/*.kts'
+      - '**/testFixtures/**'
 
 exceptions:
   TooGenericExceptionCaught:

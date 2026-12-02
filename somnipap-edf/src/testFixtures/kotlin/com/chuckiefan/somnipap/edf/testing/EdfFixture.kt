@@ -95,9 +95,9 @@ object EdfFixtureWriter {
         }
     }
 
-    /* 校验定义与样本形状的一致性 */
+    /* 校验定义与样本形状的一致性;EDF+ 允许无数据信号的纯标注文件 */
     private fun validate(spec: FixtureSpec) {
-        require(spec.signals.isNotEmpty()) { "至少要有一个数据信号" }
+        require(spec.signals.isNotEmpty() || spec.plus) { "数据信号与标注通道不可同时为空" }
         require(spec.records.isNotEmpty()) { "至少要有一条数据记录" }
         spec.records.forEachIndexed { r, record ->
             require(record.samples.size == spec.signals.size) {

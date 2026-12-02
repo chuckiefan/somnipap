@@ -3,8 +3,12 @@
 // 来源、改动说明与构建方式见 vendor/edflib-java/README.md。
 // 本模块对外 API 不暴露该库类型,故用 implementation 隔离传递。
 
+// 合成 EDF 夹具生成器放在 testFixtures,供依赖模块(resmed)的测试共享
+apply plugin: 'java-test-fixtures'
+
 dependencies {
     implementation(files(rootProject.file('vendor/edflib-java/edflib-java-1.02.jar')))
+    testFixturesImplementation(files(rootProject.file('vendor/edflib-java/edflib-java-1.02.jar')))
 }
 
 jacocoTestReport {
