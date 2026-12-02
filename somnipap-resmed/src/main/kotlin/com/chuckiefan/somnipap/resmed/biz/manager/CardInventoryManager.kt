@@ -6,9 +6,10 @@ import com.chuckiefan.somnipap.core.inventory.FileKind
 import com.chuckiefan.somnipap.core.inventory.ParsedFile
 import com.chuckiefan.somnipap.core.inventory.SessionInventory
 import com.chuckiefan.somnipap.core.inventory.TherapySession
+import com.chuckiefan.somnipap.edf.api.EdfReadException
 import com.chuckiefan.somnipap.edf.api.sdk.EdfFileReader
+import com.chuckiefan.somnipap.resmed.biz.NoonSplit
 import com.chuckiefan.somnipap.resmed.biz.action.AssembleSummaryAction
-import com.chuckiefan.somnipap.resmed.biz.action.NoonSplitAction
 import com.chuckiefan.somnipap.resmed.biz.action.ParseAnnotationAction
 import com.chuckiefan.somnipap.resmed.biz.action.ParseStrAction
 import com.chuckiefan.somnipap.resmed.biz.action.ParseTrendAction
@@ -19,37 +20,42 @@ import com.chuckiefan.somnipap.resmed.biz.bo.ScanResultBo
 import com.chuckiefan.somnipap.resmed.biz.bo.ScannedFileBo
 import com.chuckiefan.somnipap.resmed.biz.bo.ScannedStrFileBo
 import com.chuckiefan.somnipap.resmed.biz.bo.SessionDayBo
+import com.chuckiefan.somnipap.resmed.biz.param.ParseInputParam
 import com.chuckiefan.somnipap.resmed.biz.wrapper.SdCardFileWrapper
 import java.nio.file.Path
 import java.time.LocalDate
 
 /**
  * 全卡装配:扫描、逐文件解析、按治疗日归组,产出全卡解析清单。
- * 每夜的文件清单含 STR.edf 对应项(该夜汇总的来源文件)。
+ * 每夜的文件清单含 STR.edf 对应项(该夜汇总的来源文件,记录数为该夜 1 条);
+ * 品牌名由调用方(适配器)传入,manager 只面向序列号与清单。
  */
 class CardInventoryManager {
-    /** 全卡解析清单 */
+    /** 全卡解析清单;卡上没有可识别的 STR 时返回 null */
     fun buildInventory(
         cardRoot: Path,
-        device: DeviceInfo,
-    ): CardInventory {
+        brand: String,
+    ): CardInventory? {
         val scan = scan(cardRoot)
-        val strDays = readStrDays(cardRoot, scan.strFile)
-        val days = accumulateDays(cardRoot, scan, strDays)
+        val str = readStr(cardRoot, scan.strFile) ?: return null
+        val days = accumulateDays(cardRoot, scan, str.days)
         val sessions = days.map { (date, day) -> day.toSessionInventory(date) }.sortedBy { it.session.sessionDate }
-        return CardInventory(device, sessions)
+        return CardInventory(DeviceInfo(str.serial, brand), sessions, scan.skippedFiles)
     }
 
     /** 设备识别:STR.edf 的录制附加字段内嵌 SRN 序列号(格式事实底册第 3 节) */
-    fun detectDevice(cardRoot: Path): DeviceInfo? {
+    fun detectDevice(
+        cardRoot: Path,
+        brand: String,
+    ): DeviceInfo? {
         val scan = scan(cardRoot)
         val strFile = scan.strFile ?: return null
         return try {
             EdfFileReader.open(cardRoot.resolve(strFile.relativePath)).use { reader ->
                 serialOf(reader.header.recording, reader.header.recordingAdditional)
-                    ?.let { DeviceInfo(it, BRAND) }
+                    ?.let { DeviceInfo(it, brand) }
             }
-        } catch (_: Exception) {
+        } catch (_: EdfReadException) {
             /* STR 打不开(损坏或非 EDF)时按未识别处理 */
             null
         }
@@ -57,16 +63,21 @@ class CardInventoryManager {
 
     private fun scan(cardRoot: Path) = SdCardScanAction(SdCardFileWrapper(cardRoot)).scan()
 
-    /* STR:每条记录解析为一个治疗日的指标与未识别标签 */
-    private fun readStrDays(
+    /* STR:序列号与逐日指标;无法识别序列号或文件打不开时返回 null */
+    private fun readStr(
         cardRoot: Path,
         strFile: ScannedStrFileBo?,
-    ): List<DailySummaryBo> {
+    ): StrParseResultBo? {
         if (strFile == null) {
-            return emptyList()
+            return null
         }
-        return EdfFileReader.open(cardRoot.resolve(strFile.relativePath)).use { reader ->
-            ParseStrAction().parse(reader, strFile.relativePath)
+        return try {
+            EdfFileReader.open(cardRoot.resolve(strFile.relativePath)).use { reader ->
+                val serial = serialOf(reader.header.recording, reader.header.recordingAdditional) ?: return null
+                StrParseResultBo(serial, ParseStrAction().parse(reader, strFile.relativePath))
+            }
+        } catch (_: EdfReadException) {
+            null
         }
     }
 
@@ -78,7 +89,7 @@ class CardInventoryManager {
     ): Map<LocalDate, SessionDayBo> {
         val days = LinkedHashMap<LocalDate, SessionDayBo>()
         scan.dataFiles.forEach { file ->
-            val day = days.getOrPut(NoonSplitAction.sessionDateOf(file.stamp.startedAt)) { SessionDayBo() }
+            val day = days.getOrPut(NoonSplit.sessionDateOf(file.stamp.startedAt)) { SessionDayBo() }
             day.recordCounts[file.relativePath] = parseInto(cardRoot, file, day)
             day.files += file
         }
@@ -88,7 +99,8 @@ class CardInventoryManager {
             day.unknowns += record.unknownLabels
             val strFile = scan.strFile
             if (strFile != null) {
-                day.recordCounts[strFile.relativePath] = strDays.size
+                /* 该夜对应的 STR 记录为 1 条 */
+                day.recordCounts[strFile.relativePath] = 1
                 day.files += ScannedFileBo(strFile.relativePath, FileStampBo(record.recordStartedAt, FileKind.STR), strFile.crcPresent)
             }
         }
@@ -101,12 +113,13 @@ class CardInventoryManager {
         file: ScannedFileBo,
         day: SessionDayBo,
     ): Int = EdfFileReader.open(cardRoot.resolve(file.relativePath)).use { reader ->
+        val input = ParseInputParam(reader, file.relativePath, file.stamp.startedAt)
         if (file.stamp.kind == FileKind.EVE || file.stamp.kind == FileKind.CSL) {
-            val result = ParseAnnotationAction().parse(reader, file.relativePath, file.stamp.startedAt)
+            val result = ParseAnnotationAction().parse(input)
             day.events += result.events
             day.unknowns += result.unknownLabels
         } else {
-            val result = ParseTrendAction().parse(reader, file.relativePath, file.stamp.startedAt)
+            val result = ParseTrendAction().parse(input)
             day.trends += result.trends
             day.unknowns += result.unknownLabels
         }
@@ -140,7 +153,12 @@ class CardInventoryManager {
     )
 
     private companion object {
-        const val BRAND = "ResMed"
         val SERIAL_PATTERN = Regex("SRN=([^\\s]+)")
     }
 }
+
+/** STR 文件的解析产出:序列号与逐日汇总 */
+private data class StrParseResultBo(
+    val serial: String,
+    val days: List<DailySummaryBo>,
+)

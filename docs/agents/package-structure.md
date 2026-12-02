@@ -49,3 +49,9 @@
 7. **调用外部系统的代码放在 `wrapper` 包下**:调用外部系统的服务和方法,包名放在 `biz` 层的 `wrapper` 包下,即 `<模块根包>.biz.wrapper`。外部系统指本项目之外的依赖,如第三方库、远程接口、文件系统、数据库。
 
 8. **约定包内的类名以包的类型作后缀**:除第 5 条表格里的 bean 外,其余约定包内的类名同样以所在包的类型作后缀,如 `XxxController`、`XxxManager`、`XxxAction`、`XxxService`、`XxxMapper`、`XxxFactory`、`XxxWrapper`。`sdk` 与 `cli` 两个包的入口类不加后缀约束,按各自形态的自然命名(类库门面如 `EdfFileReader`,命令类如 `XxxCommand`)。
+
+9. **纯模型与 SPI 模块不套两层分包**:只承载领域模型与接口定义、不含服务实现的模块(如 `somnipap-core`)保持领域分包平铺,不建 `api`/`biz` 两层;对外异常类放 `api` 包根(如 `EdfReadException`、`SdCardAccessException`)。
+
+10. **纯函数工具类放 `biz` 包根**:文件名解析、日期归属这类无状态纯函数工具(如 `DatalogFileName`、`NoonSplit`)不是服务动作,放 `biz` 包根,类名不加后缀;它们可以被 action 与 manager 调用,自身不调用 action。
+
+11. **`biz` 下的支撑子包按领域命名**:映射目录等支撑数据放 `biz` 下的领域子包(如标签目录 `biz.label`),随走查逐步补充进本条目;支撑子包内不编排业务,只被 action 与 manager 消费。

@@ -6,6 +6,7 @@ import com.chuckiefan.somnipap.core.trend.TrendChannel
 import com.chuckiefan.somnipap.edf.api.sdk.EdfFileReader
 import com.chuckiefan.somnipap.resmed.biz.action.ParseAnnotationAction
 import com.chuckiefan.somnipap.resmed.biz.action.ParseTrendAction
+import com.chuckiefan.somnipap.resmed.biz.param.ParseInputParam
 import com.chuckiefan.somnipap.resmed.testing.S10SyntheticCard
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -31,7 +32,7 @@ class ParsePldAndEventsTest {
         S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 1))
 
         EdfFileReader.open(firstNightFile(card, "PLD")).use { reader ->
-            val result = ParseTrendAction().parse(reader, "DATALOG/20261130/20261130_213005_PLD.edf", firstNightStart)
+            val result = ParseTrendAction().parse(ParseInputParam(reader, "DATALOG/20261130/20261130_213005_PLD.edf", firstNightStart))
 
             assertThat(result.unknownLabels).isEmpty()
             val channels = result.trends.associate { it.channel to it }
@@ -60,7 +61,7 @@ class ParsePldAndEventsTest {
         S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 1))
 
         EdfFileReader.open(firstNightFile(card, "PLD")).use { reader ->
-            val result = ParseTrendAction().parse(reader, "DATALOG/20261130/20261130_213005_PLD.edf", firstNightStart)
+            val result = ParseTrendAction().parse(ParseInputParam(reader, "DATALOG/20261130/20261130_213005_PLD.edf", firstNightStart))
 
             val therapy = result.trends.first { it.channel == TrendChannel.THERAPY_PRESSURE }
             val mask = result.trends.first { it.channel == TrendChannel.MASK_PRESSURE }
@@ -78,7 +79,7 @@ class ParsePldAndEventsTest {
         )
 
         EdfFileReader.open(firstNightFile(card, "PLD")).use { reader ->
-            val result = ParseTrendAction().parse(reader, "DATALOG/20261130/20261130_213005_PLD.edf", firstNightStart)
+            val result = ParseTrendAction().parse(ParseInputParam(reader, "DATALOG/20261130/20261130_213005_PLD.edf", firstNightStart))
 
             assertThat(result.unknownLabels).hasSize(1)
             val unknown = result.unknownLabels[0]
@@ -95,7 +96,7 @@ class ParsePldAndEventsTest {
         S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 1))
 
         EdfFileReader.open(firstNightFile(card, "EVE")).use { reader ->
-            val result = ParseAnnotationAction().parse(reader, "DATALOG/20261130/20261130_213005_EVE.edf", firstNightStart)
+            val result = ParseAnnotationAction().parse(ParseInputParam(reader, "DATALOG/20261130/20261130_213005_EVE.edf", firstNightStart))
 
             assertThat(result.unknownLabels).isEmpty()
             assertThat(result.events).hasSize(2)
@@ -116,7 +117,7 @@ class ParsePldAndEventsTest {
         S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 1))
 
         EdfFileReader.open(firstNightFile(card, "CSL")).use { reader ->
-            val result = ParseAnnotationAction().parse(reader, "DATALOG/20261130/20261130_213005_CSL.edf", firstNightStart)
+            val result = ParseAnnotationAction().parse(ParseInputParam(reader, "DATALOG/20261130/20261130_213005_CSL.edf", firstNightStart))
 
             assertThat(result.events).hasSize(1)
             assertThat(result.events[0].type).isEqualTo(RespiratoryEventType.CHEYNE_STOKES)
@@ -133,7 +134,7 @@ class ParsePldAndEventsTest {
         )
 
         EdfFileReader.open(firstNightFile(card, "EVE")).use { reader ->
-            val result = ParseAnnotationAction().parse(reader, "DATALOG/20261130/20261130_213005_EVE.edf", firstNightStart)
+            val result = ParseAnnotationAction().parse(ParseInputParam(reader, "DATALOG/20261130/20261130_213005_EVE.edf", firstNightStart))
 
             assertThat(result.unknownLabels).hasSize(1)
             assertThat(result.unknownLabels[0].kind).isEqualTo(UnknownLabelKind.EVENT)

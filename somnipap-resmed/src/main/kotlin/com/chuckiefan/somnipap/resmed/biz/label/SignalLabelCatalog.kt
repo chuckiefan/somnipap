@@ -27,7 +27,7 @@ object SignalLabelCatalog {
             "IPAP" to listOf(TrendChannel.IPAP),
             "EPAP" to listOf(TrendChannel.EPAP),
             "治疗压力" to listOf(TrendChannel.THERAPY_PRESSURE),
-            // 同名双通道:同一标签出现两次,按出现顺序对应治疗压力与面罩压力(顺序待实测校准)
+            /* 同名双通道:同一标签出现两次,按出现顺序对应治疗压力与面罩压力(顺序待实测校准) */
             "压力" to listOf(TrendChannel.THERAPY_PRESSURE, TrendChannel.MASK_PRESSURE),
             "面罩压力" to listOf(TrendChannel.MASK_PRESSURE),
             "鼾声指数" to listOf(TrendChannel.SNORE_INDEX),
@@ -35,7 +35,7 @@ object SignalLabelCatalog {
             "流量" to listOf(TrendChannel.FLOW),
             "血氧饱和度" to listOf(TrendChannel.SPO2),
             "脉率" to listOf(TrendChannel.PULSE),
-            // 通用英文术语(真机实测后校准)
+            /* 通用英文术语(真机实测后校准) */
             "Leak" to listOf(TrendChannel.LEAK),
             "Tidal Volume" to listOf(TrendChannel.TIDAL_VOLUME),
             "Minute Ventilation" to listOf(TrendChannel.MINUTE_VENTILATION),
@@ -81,7 +81,7 @@ object SignalLabelCatalog {
             "潮气量中位数" to listOf(SummaryMetric.TIDAL_VOLUME_MEDIAN),
             "分钟通气量中位数" to listOf(SummaryMetric.MINUTE_VENTILATION_MEDIAN),
             "使用时长" to listOf(SummaryMetric.MASK_ON_MINUTES),
-            // 通用英文术语(真机实测后校准)
+            /* 通用英文术语(真机实测后校准) */
             "Leak Median" to listOf(SummaryMetric.LEAK_MEDIAN),
             "Leak 95th Percentile" to listOf(SummaryMetric.LEAK_95P),
             "Leak Max" to listOf(SummaryMetric.LEAK_MAX),

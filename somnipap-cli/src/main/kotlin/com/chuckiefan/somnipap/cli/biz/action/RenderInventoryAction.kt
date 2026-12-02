@@ -18,6 +18,9 @@ class RenderInventoryAction {
                 lines += "    未识别 ${unknown.kind.name.lowercase()} \"${unknown.label}\"(${unknown.sourceFile})"
             }
         }
+        inventory.skippedFiles.forEach { skipped ->
+            lines += "跳过非数据文件:$skipped"
+        }
         return lines
     }
 

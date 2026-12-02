@@ -6,4 +6,6 @@ import com.chuckiefan.somnipap.core.device.DeviceInfo
 data class CardInventory(
     val device: DeviceInfo,
     val sessions: List<SessionInventory>,
+    /** 扫描到但不参与解析的非数据文件(校验文件、设备日志等),dry-run 时向用户呈现 */
+    val skippedFiles: List<String> = emptyList(),
 )

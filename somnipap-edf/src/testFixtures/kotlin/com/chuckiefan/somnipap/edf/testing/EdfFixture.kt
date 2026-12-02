@@ -1,12 +1,15 @@
 package com.chuckiefan.somnipap.edf.testing
 
 import java.io.FileOutputStream
+import java.nio.charset.Charset
 import java.nio.file.Path
 import java.time.LocalDateTime
 
 /** 数据信号定义 */
 data class FixtureSignal(
     val label: String,
+    /** 标签字段的写出编码,默认 US_ASCII;非 ASCII 标签约束测试用 UTF-8 或 GBK 落盘高位字节 */
+    val labelCharset: Charset = Charsets.US_ASCII,
     val unit: String = "u",
     val samplesPerRecord: Int,
     val physicalMinimum: Double = -2048.0,
@@ -166,7 +169,7 @@ object EdfFixtureWriter {
         out: FileOutputStream,
         channels: List<FixtureSignal>,
     ) {
-        channels.forEach { out.write(text(it.label, 16)) }
+        channels.forEach { out.write(text(it.label, 16, it.labelCharset)) }
         channels.forEach { out.write(text(it.transducer, 80)) }
         channels.forEach { out.write(text(it.unit, 8)) }
         channels.forEach { out.write(number(it.physicalMinimum, 8)) }
@@ -269,12 +272,13 @@ object EdfFixtureWriter {
         "%.8f".format(value)
     }
 
-    /** 文本字段:左对齐,空格补位,超长报错 */
+    /** 文本字段:左对齐,空格补位,超长报错;编码默认 US_ASCII */
     private fun text(
         value: String,
         width: Int,
+        charset: Charset = Charsets.US_ASCII,
     ): ByteArray {
-        val bytes = value.toByteArray(Charsets.US_ASCII)
+        val bytes = value.toByteArray(charset)
         require(bytes.size <= width) { "字段超长:$value 超过 $width 字节" }
         return bytes + ByteArray(width - bytes.size) { ' '.code.toByte() }
     }

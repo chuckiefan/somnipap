@@ -4,6 +4,7 @@ import com.chuckiefan.somnipap.core.inventory.UnknownLabel
 import com.chuckiefan.somnipap.core.inventory.UnknownLabelKind
 import com.chuckiefan.somnipap.core.summary.SummaryMetric
 import com.chuckiefan.somnipap.edf.api.sdk.EdfFileReader
+import com.chuckiefan.somnipap.resmed.biz.NoonSplit
 import com.chuckiefan.somnipap.resmed.biz.bo.DailySummaryBo
 import com.chuckiefan.somnipap.resmed.biz.label.SignalLabelCatalog
 import java.time.LocalDate
@@ -27,7 +28,7 @@ class ParseStrAction {
         return (0L until reader.header.recordCount).map { r ->
             val recordStart = start.plusSeconds((r * recordDurationSeconds).toLong())
             DailySummaryBo(
-                sessionDate = NoonSplitAction.sessionDateOf(recordStart),
+                sessionDate = NoonSplit.sessionDateOf(recordStart),
                 recordStartedAt = recordStart,
                 metrics = metricsOf(labelMap, reader, r),
                 unknownLabels = labelMap.filterValues { it == null }.keys.map { index ->

@@ -15,12 +15,8 @@ class ResMedS10Adapter : DeviceAdapter {
 
     private val manager = CardInventoryManager()
 
-    override fun detect(cardRoot: Path): DeviceInfo? = manager.detectDevice(cardRoot)
+    override fun detect(cardRoot: Path): DeviceInfo? = manager.detectDevice(cardRoot, brand)
 
-    override fun readCardInventory(cardRoot: Path): CardInventory {
-        val device =
-            manager.detectDevice(cardRoot)
-                ?: error("未检测到 ResMed S10 设备:${cardRoot.toAbsolutePath()}")
-        return manager.buildInventory(cardRoot, device)
-    }
+    override fun readCardInventory(cardRoot: Path): CardInventory = manager.buildInventory(cardRoot, brand)
+        ?: error("未检测到 ResMed S10 设备:${cardRoot.toAbsolutePath()}")
 }

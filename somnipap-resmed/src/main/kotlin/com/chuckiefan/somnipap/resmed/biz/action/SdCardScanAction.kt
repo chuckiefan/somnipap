@@ -1,5 +1,6 @@
 package com.chuckiefan.somnipap.resmed.biz.action
 
+import com.chuckiefan.somnipap.resmed.biz.DatalogFileName
 import com.chuckiefan.somnipap.resmed.biz.bo.ScanResultBo
 import com.chuckiefan.somnipap.resmed.biz.bo.ScannedFileBo
 import com.chuckiefan.somnipap.resmed.biz.bo.ScannedStrFileBo
@@ -22,7 +23,7 @@ class SdCardScanAction(
                 strFile = ScannedStrFileBo(relativePath, crcExists(allFiles, relativePath))
                 return@forEach
             }
-            val stamp = DatalogFileNameAction.parse(relativePath.substringAfterLast('/'))
+            val stamp = DatalogFileName.parse(relativePath.substringAfterLast('/'))
             if (stamp != null) {
                 dataFiles += ScannedFileBo(relativePath, stamp, crcExists(allFiles, relativePath))
             } else {

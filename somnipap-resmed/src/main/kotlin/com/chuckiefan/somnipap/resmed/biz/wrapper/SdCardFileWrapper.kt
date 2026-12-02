@@ -1,14 +1,9 @@
 package com.chuckiefan.somnipap.resmed.biz.wrapper
 
+import com.chuckiefan.somnipap.resmed.api.SdCardAccessException
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
-
-/** SD 卡文件访问异常 */
-class SdCardAccessException(
-    message: String,
-    cause: Throwable? = null,
-) : RuntimeException(message, cause)
 
 /**
  * 卡文件系统的访问封装:目录遍历与存在性检查。

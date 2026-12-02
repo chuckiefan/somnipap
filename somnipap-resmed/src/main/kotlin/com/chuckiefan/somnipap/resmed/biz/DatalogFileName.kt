@@ -1,4 +1,4 @@
-package com.chuckiefan.somnipap.resmed.biz.action
+package com.chuckiefan.somnipap.resmed.biz
 
 import com.chuckiefan.somnipap.core.inventory.FileKind
 import com.chuckiefan.somnipap.resmed.biz.bo.FileStampBo
@@ -6,7 +6,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 /** 解析 DATALOG 数据文件名:`yyyymmdd_hhmmss_类型.edf`(格式事实底册第 2 节) */
-object DatalogFileNameAction {
+object DatalogFileName {
     private val NAME_PATTERN = Regex("(\\d{4})(\\d{2})(\\d{2})_(\\d{2})(\\d{2})(\\d{2})_([A-Z]+)\\.edf$")
 
     /* 正则分组索引:1-6 依次为年月日时分秒,7 为类型缩写 */
@@ -36,7 +36,7 @@ object DatalogFileNameAction {
 }
 
 /** 治疗日正午切分:治疗日从正午到次日正午(格式事实底册第 3 节) */
-object NoonSplitAction {
+object NoonSplit {
     /* 治疗日的切分点:正午 */
     private const val NOON_HOUR = 12
 
