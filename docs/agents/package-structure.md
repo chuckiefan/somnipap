@@ -48,4 +48,4 @@
 
 7. **调用外部系统的代码放在 `wrapper` 包下**:调用外部系统的服务和方法,包名放在 `biz` 层的 `wrapper` 包下,即 `<模块根包>.biz.wrapper`。外部系统指本项目之外的依赖,如第三方库、远程接口、文件系统、数据库。
 
-8. **包内类名以包的类型作后缀**:除第 5 条表格里的 bean 外,其余约定包内的类名同样以所在包的类型作后缀,如 `XxxController`、`XxxSdk`、`XxxCli`、`XxxManager`、`XxxAction`、`XxxService`、`XxxMapper`、`XxxFactory`、`XxxWrapper`。
+8. **约定包内的类名以包的类型作后缀**:除第 5 条表格里的 bean 外,其余约定包内的类名同样以所在包的类型作后缀,如 `XxxController`、`XxxManager`、`XxxAction`、`XxxService`、`XxxMapper`、`XxxFactory`、`XxxWrapper`。`sdk` 与 `cli` 两个包的入口类不加后缀约束,按各自形态的自然命名(类库门面如 `EdfFileReader`,命令类如 `XxxCommand`)。
