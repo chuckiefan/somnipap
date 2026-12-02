@@ -1,15 +1,17 @@
 plugins {
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.spotless) apply false
+    alias(libs.plugins.detekt) apply false
 }
 
 version = '0.1.0-SNAPSHOT'
 
-// 六个子项目共用 Kotlin JVM 21 工具链、Spotless(ktlint)、JaCoCo 与 JUnit 5;
+// 六个子项目共用 Kotlin JVM 21 工具链、Spotless(ktlint)、Detekt、JaCoCo 与 JUnit 5;
 // 各模块差异只写在模块自己的 build.gradle 里。
 subprojects {
     apply plugin: 'org.jetbrains.kotlin.jvm'
     apply plugin: 'com.diffplug.spotless'
+    apply plugin: 'io.gitlab.arturbosch.detekt'
     apply plugin: 'jacoco'
 
     group = 'com.chuckiefan.somnipap'
@@ -39,5 +41,13 @@ subprojects {
         kotlin {
             ktlint()
         }
+    }
+
+    // 静态检查随 check 一起跑;规则阈值集中在仓库级配置文件里维护
+    detekt {
+        buildUponDefaultConfig = true
+        config.setFrom(rootProject.file('config/detekt/detekt.yml'))
+        source.setFrom('src/main/kotlin', 'src/test/kotlin')
+        parallel = true
     }
 }
