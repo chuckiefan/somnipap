@@ -34,6 +34,14 @@ class DatalogFileNameAndNoonSplitTest {
     }
 
     @Test
+    fun `数字合式但日历无效的文件名返回 null 不崩溃`() {
+        assertThat(DatalogFileName.parse("20260230_213005_PLD.edf")).isNull()
+        assertThat(DatalogFileName.parse("20261301_213005_PLD.edf")).isNull()
+        assertThat(DatalogFileName.parse("20260601_250005_PLD.edf")).isNull()
+        assertThat(DatalogFileName.parse("20260601_216100_PLD.edf")).isNull()
+    }
+
+    @Test
     fun `正午及之后开始的文件归属当日`() {
         val startedAt = LocalDateTime.of(2026, 6, 1, 12, 0, 0)
         assertThat(NoonSplit.sessionDateOf(startedAt)).isEqualTo(java.time.LocalDate.of(2026, 6, 1))

@@ -221,8 +221,9 @@ object EdfFixtureWriter {
      */
     private fun tal(onsetSeconds: Double, durationSeconds: Double?, text: String): List<Byte> {
         val bytes = ArrayList<Byte>()
-        /* EDF+ 规定起始时刻必须带正号前缀,时长则不带 */
-        bytes += ("+" + edfNumber(onsetSeconds)).toByteArray(Charsets.US_ASCII).toList()
+        /* EDF+ 规定起始时刻带符号前缀(非负加正号,负数自带负号),时长则不带 */
+        val sign = if (onsetSeconds >= 0) "+" else ""
+        bytes += (sign + edfNumber(onsetSeconds)).toByteArray(Charsets.US_ASCII).toList()
         if (durationSeconds != null) {
             bytes += CTRL_DURATION
             bytes += edfNumber(durationSeconds).toByteArray(Charsets.US_ASCII).toList()
@@ -236,11 +237,11 @@ object EdfFixtureWriter {
         return bytes
     }
 
-    /** EDF 数字的文本形式:整数直接写,小数带 8 位小数 */
+    /** EDF 数字的文本形式:整数直接写,小数带 8 位小数(Locale.ROOT,防逗号小数点环境产出非法字段) */
     private fun edfNumber(value: Double): String = if (value == Math.floor(value) && !value.isInfinite()) {
         "${value.toLong()}.00000000"
     } else {
-        "%.8f".format(value)
+        "%.8f".format(java.util.Locale.ROOT, value)
     }
 
     /** 文本字段:左对齐,空格补位,超长报错;编码默认 US_ASCII */
@@ -259,8 +260,14 @@ object EdfFixtureWriter {
     /** 数字字段:左对齐(数字在前,空格补位)——EDFlib 的校验器只接受这种形式 */
     private fun number(value: Long, width: Int): ByteArray = text(value.toString(), width)
 
-    private fun number(value: Double, width: Int): ByteArray =
-        text(if (value == Math.floor(value)) value.toLong().toString() else value.toString(), width)
+    private fun number(value: Double, width: Int): ByteArray = text(
+        if (value == Math.floor(value)) {
+            value.toLong().toString()
+        } else {
+            "%.8f".format(java.util.Locale.ROOT, value)
+        },
+        width,
+    )
 
     private fun number(value: Int, width: Int): ByteArray = text(value.toString(), width)
 }

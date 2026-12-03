@@ -20,6 +20,7 @@ import com.chuckiefan.somnipap.resmed.biz.bo.ScanResultBo
 import com.chuckiefan.somnipap.resmed.biz.bo.ScannedFileBo
 import com.chuckiefan.somnipap.resmed.biz.bo.ScannedStrFileBo
 import com.chuckiefan.somnipap.resmed.biz.bo.SessionDayBo
+import com.chuckiefan.somnipap.resmed.biz.exceptions.StrReadException
 import com.chuckiefan.somnipap.resmed.biz.param.ParseInputParam
 import com.chuckiefan.somnipap.resmed.biz.wrapper.SdCardFileWrapper
 import java.nio.file.Path
@@ -57,18 +58,20 @@ class CardInventoryManager {
 
     private fun scan(cardRoot: Path) = SdCardScanAction(SdCardFileWrapper(cardRoot)).scan()
 
-    /* STR:序列号与逐日指标;无法识别序列号或文件打不开时返回 null */
-    private fun readStr(cardRoot: Path, strFile: ScannedStrFileBo?): StrParseResultBo? {
+    /* STR:序列号与逐日指标;卡上没有 STR 时返回 null,存在但损坏或缺序列号时抛 StrReadException(区别于"未识别的卡") */
+    private fun readStr(cardRoot: Path, strFile: ScannedStrFileBo?): StrParseResult? {
         if (strFile == null) {
             return null
         }
-        return try {
+        try {
             EdfFileReader.open(cardRoot.resolve(strFile.relativePath)).use { reader ->
-                val serial = serialOf(reader.header.recording, reader.header.recordingAdditional) ?: return null
-                StrParseResultBo(serial, ParseStrAction().parse(reader, strFile.relativePath))
+                val serial =
+                    serialOf(reader.header.recording, reader.header.recordingAdditional)
+                        ?: throw StrReadException("STR.edf 缺少序列号(SRN)字段,无法确认识别")
+                return StrParseResult(serial, ParseStrAction().parse(reader, strFile.relativePath))
             }
-        } catch (_: EdfReadException) {
-            null
+        } catch (e: EdfReadException) {
+            throw StrReadException("STR.edf 无法解析(损坏或非 EDF 结构): ${e.message}", e)
         }
     }
 
@@ -140,4 +143,4 @@ class CardInventoryManager {
 }
 
 /** STR 文件的解析产出:序列号与逐日汇总 */
-private data class StrParseResultBo(val serial: String, val days: List<DailySummaryBo>)
+private data class StrParseResult(val serial: String, val days: List<DailySummaryBo>)

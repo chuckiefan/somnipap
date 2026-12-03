@@ -3,6 +3,7 @@ package com.chuckiefan.somnipap.resmed.api.sdk
 import com.chuckiefan.somnipap.core.device.DeviceInfo
 import com.chuckiefan.somnipap.core.inventory.CardInventory
 import com.chuckiefan.somnipap.core.spi.DeviceAdapter
+import com.chuckiefan.somnipap.resmed.biz.exceptions.SdCardAccessException
 import com.chuckiefan.somnipap.resmed.biz.manager.CardInventoryManager
 import java.nio.file.Path
 
@@ -18,5 +19,5 @@ class ResMedS10Adapter : DeviceAdapter {
     override fun detect(cardRoot: Path): DeviceInfo? = manager.detectDevice(cardRoot, brand)
 
     override fun readCardInventory(cardRoot: Path): CardInventory = manager.buildInventory(cardRoot, brand)
-        ?: error("未检测到 ResMed S10 设备:${cardRoot.toAbsolutePath()}")
+        ?: throw SdCardAccessException("未识别的存储卡:未找到可识别的 ResMed S10 STR.edf(${cardRoot.toAbsolutePath()})")
 }
