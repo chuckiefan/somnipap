@@ -1,4 +1,11 @@
+// MCP 服务与查询工具:官方 Java SDK(stdio + 同步 API,决策 D8)。
+// mcp 聚合坐标带来 mcp-core 与 mcp-json-jackson3(Jackson 3 同版本线)。
+// 桩查询与 stdio 测试客户端放 testFixtures,供 cli 的端到端测试共享。
+apply plugin: 'java-test-fixtures'
+
 dependencies {
     implementation project(':somnipap-core')
     implementation libs.mcp.sdk
+    testFixturesImplementation project(':somnipap-core')
+    testFixturesImplementation libs.mcp.sdk
 }
