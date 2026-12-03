@@ -1,6 +1,6 @@
 package com.chuckiefan.somnipap.resmed.biz.wrapper
 
-import com.chuckiefan.somnipap.resmed.api.SdCardAccessException
+import com.chuckiefan.somnipap.resmed.biz.exceptions.SdCardAccessException
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path

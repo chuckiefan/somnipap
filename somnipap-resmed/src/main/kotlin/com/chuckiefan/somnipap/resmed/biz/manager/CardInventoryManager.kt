@@ -6,8 +6,8 @@ import com.chuckiefan.somnipap.core.inventory.FileKind
 import com.chuckiefan.somnipap.core.inventory.ParsedFile
 import com.chuckiefan.somnipap.core.inventory.SessionInventory
 import com.chuckiefan.somnipap.core.inventory.TherapySession
-import com.chuckiefan.somnipap.edf.api.EdfReadException
 import com.chuckiefan.somnipap.edf.api.sdk.EdfFileReader
+import com.chuckiefan.somnipap.edf.biz.exceptions.EdfReadException
 import com.chuckiefan.somnipap.resmed.biz.NoonSplit
 import com.chuckiefan.somnipap.resmed.biz.action.AssembleSummaryAction
 import com.chuckiefan.somnipap.resmed.biz.action.ParseAnnotationAction

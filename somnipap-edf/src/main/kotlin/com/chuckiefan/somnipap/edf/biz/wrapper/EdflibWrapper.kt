@@ -1,11 +1,11 @@
 package com.chuckiefan.somnipap.edf.biz.wrapper
 
-import com.chuckiefan.somnipap.edf.api.EdfReadException
 import com.chuckiefan.somnipap.edf.api.model.EdfAnnotation
 import com.chuckiefan.somnipap.edf.api.model.EdfFileType
 import com.chuckiefan.somnipap.edf.api.model.EdfHeader
 import com.chuckiefan.somnipap.edf.api.model.EdfSignal
 import com.chuckiefan.somnipap.edf.api.model.EdfStartDateTime
+import com.chuckiefan.somnipap.edf.biz.exceptions.EdfReadException
 import com.teuniz.edflib.EDFreader
 import java.io.IOException
 import java.nio.file.Path

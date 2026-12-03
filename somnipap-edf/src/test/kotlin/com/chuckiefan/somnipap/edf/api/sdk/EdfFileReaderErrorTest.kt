@@ -1,6 +1,6 @@
 package com.chuckiefan.somnipap.edf.api.sdk
 
-import com.chuckiefan.somnipap.edf.api.EdfReadException
+import com.chuckiefan.somnipap.edf.biz.exceptions.EdfReadException
 import com.chuckiefan.somnipap.edf.testing.TestFixtures
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
