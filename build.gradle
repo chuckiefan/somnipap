@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.detekt) apply false
 }
 
-version = '0.1.0-SNAPSHOT'
+version = '0.1.0'
 
 // 六个子项目共用 Kotlin JVM 21 工具链、Spotless(ktlint)、Detekt、JaCoCo 与 JUnit 5;
 // 各模块差异只写在模块自己的 build.gradle 里。
