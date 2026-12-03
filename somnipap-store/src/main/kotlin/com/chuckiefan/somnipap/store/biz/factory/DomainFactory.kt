@@ -71,6 +71,41 @@ object DomainFactory {
         )
     }
 
+    /** 汇总行转 core 模型(查询侧反向转换);null 原样返回 */
+    fun sessionSummary(domain: SummaryDomain?): SessionSummary? {
+        if (domain == null) {
+            return null
+        }
+        return SessionSummary(
+            ahi = domain.ahi,
+            ai = domain.ai,
+            hi = domain.hi,
+            leakMedian = domain.leakMedian,
+            leak95p = domain.leak95p,
+            leakMax = domain.leakMax,
+            pressureMedian = domain.pressureMedian,
+            pressure95p = domain.pressure95p,
+            pressureMax = domain.pressureMax,
+            tidalVolumeMedian = domain.tidalVolumeMedian,
+            minuteVentilationMedian = domain.minuteVentilationMedian,
+            maskOnMinutes = domain.maskOnMinutes,
+        )
+    }
+
+    /** 设置行转 core 模型;null 原样返回 */
+    fun therapySettings(domain: SettingDomain?): TherapySettings? {
+        if (domain == null) {
+            return null
+        }
+        return TherapySettings(
+            mode = domain.mode,
+            minPressure = domain.minPressure,
+            maxPressure = domain.maxPressure,
+            eprType = domain.eprType,
+            eprLevel = domain.eprLevel,
+        )
+    }
+
     /* 指标读取器:汇总行的取值入口(映射表,避免超复杂分支) */
     private val metricReaders: Map<SummaryMetric, (SessionSummary) -> Double?> =
         mapOf(

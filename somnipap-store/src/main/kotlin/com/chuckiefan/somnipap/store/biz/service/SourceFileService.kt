@@ -12,6 +12,9 @@ class SourceFileService {
     fun findByPath(conn: Connection, deviceId: Long, relativePath: String): SourceFileDomain? =
         mapper.findByPath(conn, deviceId, relativePath)
 
+    /** 按夜统计登记文件数 */
+    fun countBySession(conn: Connection, sessionId: Long): Long = mapper.countBySession(conn, sessionId)
+
     /** 按夜取全部文件 */
     fun findBySession(conn: Connection, sessionId: Long): List<SourceFileDomain> = mapper.findBySession(conn, sessionId)
 

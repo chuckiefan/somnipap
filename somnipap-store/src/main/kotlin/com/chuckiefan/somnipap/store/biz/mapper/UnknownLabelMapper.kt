@@ -23,6 +23,21 @@ class UnknownLabelMapper {
         }
     }
 
+    /** 按夜统计未识别标签数 */
+    fun countBySession(conn: Connection, sessionId: Long): Long {
+        try {
+            conn.prepareStatement("SELECT COUNT(*) FROM unknown_label WHERE session_id = ?").use { statement ->
+                statement.setLong(1, sessionId)
+                statement.executeQuery().use { rs ->
+                    rs.next()
+                    return rs.getLong(1)
+                }
+            }
+        } catch (e: SQLException) {
+            throw translateSql("unknown_label 计数", e)
+        }
+    }
+
     /** 全表列出(标签按夜与文件排序,doctor 报告使用) */
     fun listAll(conn: Connection): List<UnknownLabelDomain> {
         val sql =

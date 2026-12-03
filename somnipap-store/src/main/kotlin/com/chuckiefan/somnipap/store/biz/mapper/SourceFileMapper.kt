@@ -42,6 +42,21 @@ class SourceFileMapper {
         }
     }
 
+    /** 按夜统计登记文件数 */
+    fun countBySession(conn: Connection, sessionId: Long): Long {
+        try {
+            conn.prepareStatement("SELECT COUNT(*) FROM source_file WHERE session_id = ?").use { statement ->
+                statement.setLong(1, sessionId)
+                statement.executeQuery().use { rs ->
+                    rs.next()
+                    return rs.getLong(1)
+                }
+            }
+        } catch (e: SQLException) {
+            throw translateSql("source_file 计数", e)
+        }
+    }
+
     /** 按治疗夜查找(全卡级文件的 session_id 为空,不出现在结果中) */
     fun findBySession(conn: Connection, sessionId: Long): List<SourceFileDomain> {
         val sql = "SELECT $COLUMNS FROM source_file WHERE session_id = ? ORDER BY relative_path"

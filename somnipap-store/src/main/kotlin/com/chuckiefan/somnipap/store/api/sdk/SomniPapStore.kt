@@ -1,8 +1,10 @@
 package com.chuckiefan.somnipap.store.api.sdk
 
 import com.chuckiefan.somnipap.core.inventory.CardInventory
+import com.chuckiefan.somnipap.core.query.SessionQuery
 import com.chuckiefan.somnipap.store.biz.bo.ImportReportBo
 import com.chuckiefan.somnipap.store.biz.manager.ImportManager
+import com.chuckiefan.somnipap.store.biz.manager.QueryManager
 import com.chuckiefan.somnipap.store.biz.param.ImportParam
 import com.chuckiefan.somnipap.store.biz.wrapper.DatabaseWrapper
 import java.nio.file.Files
@@ -26,6 +28,9 @@ class SomniPapStore(dbPath: Path, val archiveDir: Path) {
      */
     fun import(cardRoot: Path, inventory: CardInventory, force: Boolean = false): ImportReportBo =
         ImportManager(database).import(ImportParam(cardRoot, inventory, archiveDir, force))
+
+    /** 查询接口:命令行核对命令与 MCP 查询工具共用同一实现 */
+    fun query(): SessionQuery = QueryManager(database)
 
     /** 打开数据库连接(内部使用;调用方负责关闭) */
     internal fun openConnection() = database.open()

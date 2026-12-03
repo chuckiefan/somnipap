@@ -13,6 +13,9 @@ class UnknownLabelService {
         mapper.deleteBySource(conn, sessionId, sourcePath)
     }
 
+    /** 按夜统计未识别标签数 */
+    fun countBySession(conn: Connection, sessionId: Long): Long = mapper.countBySession(conn, sessionId)
+
     /** 全表列出(doctor 报告) */
     fun listAll(conn: Connection): List<UnknownLabelDomain> = mapper.listAll(conn)
 
