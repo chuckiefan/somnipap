@@ -1,5 +1,7 @@
+// SQLite 存储实现:Flyway 结构迁移 + 幂等导入管道 + 查询接口实现。
+// flyway-core 11.x 内置 SQLite 支持(规划中的独立 nc-sqlite 模块坐标不存在,已核实并记入决策表)。
 dependencies {
     implementation project(':somnipap-core')
     implementation libs.sqlite.jdbc
-    // 阶段 3:接入 Flyway(SQLite 支持模块的坐标届时核实)
+    implementation libs.flyway.core
 }

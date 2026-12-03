@@ -11,8 +11,9 @@ detekt = "1.23.8"
 junit = "5.12.2"
 assertj = "3.27.7"
 
-# 预登记:阶段 3(store)
+# 阶段 3(store);flyway-core 11.x 内置 SQLite 支持,无需独立数据库模块
 sqlite = "3.54.1.0"
+flyway = "11.8.2"
 # 预登记:阶段 4(mcp)
 mcpSdk = "2.2.0"
 # 预登记:阶段 2 起(cli)
@@ -24,6 +25,7 @@ junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "jun
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
+flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
 mcp-sdk = { module = "io.modelcontextprotocol.sdk:mcp", version.ref = "mcpSdk" }
 picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
 
