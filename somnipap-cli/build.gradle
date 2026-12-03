@@ -4,9 +4,13 @@ dependencies {
     implementation project(':somnipap-resmed')
     implementation project(':somnipap-store')
     implementation project(':somnipap-mcp')
+    // serve 命令经 serveStdio 装配 MCP 服务,其返回类型来自 MCP SDK,需在编译期可见
+    implementation libs.mcp.sdk
     implementation libs.picocli
     // 配置文件(~/.somnipap/config.toml)解析:Jackson 3 的 TOML 模块(决策 D10)
     implementation libs.jackson.toml
     // dry-run 与导入测试复用 resmed 模块的合成卡夹具
     testImplementation(testFixtures(project(':somnipap-resmed')))
+    // serve 端到端测试复用 mcp 模块的 stdio 测试客户端
+    testImplementation(testFixtures(project(':somnipap-mcp')))
 }

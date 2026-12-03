@@ -4,6 +4,7 @@ import com.chuckiefan.somnipap.cli.api.cli.DoctorCommand
 import com.chuckiefan.somnipap.cli.api.cli.ImportCommand
 import com.chuckiefan.somnipap.cli.api.cli.InfoCommand
 import com.chuckiefan.somnipap.cli.api.cli.QueryCommand
+import com.chuckiefan.somnipap.cli.api.cli.ServeCommand
 import picocli.CommandLine
 import picocli.CommandLine.Command
 import kotlin.system.exitProcess
@@ -12,7 +13,7 @@ import kotlin.system.exitProcess
 @Command(
     name = "somnipap",
     description = ["夜息:睡眠呼吸机数据中枢"],
-    subcommands = [ImportCommand::class, QueryCommand::class, InfoCommand::class, DoctorCommand::class],
+    subcommands = [ImportCommand::class, QueryCommand::class, InfoCommand::class, DoctorCommand::class, ServeCommand::class],
 )
 class Main
 
