@@ -1,0 +1,150 @@
+package com.chuckiefan.somnipap.mcp
+
+import com.chuckiefan.somnipap.mcp.testing.StdioTestClient
+import com.chuckiefan.somnipap.mcp.testing.StubSessionQuery
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import tools.jackson.databind.json.JsonMapper
+
+/** MCP stdio 契约:初始化握手、工具清单、工具调用与资源读取(内存传输) */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class McpContractTest {
+    private val client = StdioTestClient(StubSessionQuery())
+    private val mapper = JsonMapper.builder().build()
+    private lateinit var initializeResponse: String
+
+    @BeforeAll
+    fun handshake() {
+        initializeResponse =
+            client.initialize("""{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"0"}}""")
+                ?: error("服务端关闭")
+    }
+
+    @AfterAll
+    fun close() {
+        client.close()
+    }
+
+    @Test
+    fun `初始化握手返回夜息服务信息`() {
+        val root = mapper.readValue(initializeResponse, Map::class.java)
+        val result = root["result"] as Map<*, *>
+        assertThat(result["protocolVersion"]).isNotNull
+        val serverInfo = result["serverInfo"] as Map<*, *>
+        assertThat(serverInfo["name"]).isEqualTo("somnipap")
+    }
+
+    @Test
+    fun `工具清单包含全部七个工具`() {
+        val response = request(2, "tools/list", "{}")
+        val result = resultOf(response)
+        val tools = result["tools"] as List<*>
+        val names = tools.map { (it as Map<*, *>)["name"] }
+        assertThat(names).containsExactlyInAnyOrder(
+            "list_sessions",
+            "get_session_summary",
+            "get_session_trends",
+            "list_respiratory_events",
+            "get_period_statistics",
+            "get_therapy_settings",
+            "get_device_info",
+        )
+    }
+
+    @Test
+    fun `设备信息脱敏序列号`() {
+        val response = request(3, "tools/call", """{"name":"get_device_info","arguments":{}}""")
+        val payload = payloadOf(response)
+        assertThat(payload["serial_masked"]).isEqualTo("SN****56")
+        val coverage = payload["coverage"] as Map<*, *>
+        assertThat(coverage["session_count"]).isEqualTo(2)
+    }
+
+    @Test
+    fun `夜列表返回两夜与单位元数据`() {
+        val response = request(4, "tools/call", """{"name":"list_sessions","arguments":{}}""")
+        val payload = payloadOf(response)
+        assertThat(payload["count"]).isEqualTo(2)
+        assertThat(payload["truncated"]).isEqualTo(false)
+        assertThat((payload["units"] as Map<*, *>)["ahi"]).isEqualTo("1/h")
+        val nights = payload["nights"] as List<*>
+        assertThat((nights[0] as Map<*, *>)["ahi"]).isEqualTo(4.5)
+    }
+
+    @Test
+    fun `单夜汇总与事件清单`() {
+        val summary = payloadOf(request(5, "tools/call", """{"name":"get_session_summary","arguments":{"date":"2026-11-30"}}"""))
+        assertThat((summary["summary"] as Map<*, *>)["ahi"]).isEqualTo(4.5)
+
+        val events = payloadOf(request(6, "tools/call", """{"name":"list_respiratory_events","arguments":{"date":"2026-11-30"}}"""))
+        assertThat(events["total"]).isEqualTo(2)
+        assertThat(events["truncated"]).isEqualTo(false)
+    }
+
+    @Test
+    fun `跨夜统计给出指标统计`() {
+        val response =
+            request(
+                7,
+                "tools/call",
+                """{"name":"get_period_statistics","arguments":{"from":"2026-11-30","to":"2026-12-01","metrics":["AHI"]}}""",
+            )
+        val payload = payloadOf(response)
+        val ahi = (payload["metric_statistics"] as Map<*, *>)["AHI"] as Map<*, *>
+        assertThat(ahi["mean"]).isEqualTo(5.0)
+        assertThat(ahi["unit"]).isEqualTo("1/h")
+    }
+
+    @Test
+    fun `读取设备概况资源`() {
+        val response = request(8, "resources/read", """{"uri":"somnipap://device/info"}""")
+        val result = resultOf(response)
+        val contents = result["contents"] as List<*>
+        val text = (contents[0] as Map<*, *>)["text"].toString()
+        assertThat(text).contains("SN****56")
+    }
+
+    @Test
+    fun `查无该夜返回错误结构与提示`() {
+        val response = request(9, "tools/call", """{"name":"get_session_summary","arguments":{"date":"2030-01-01"}}""")
+        val payload = payloadOf(response)
+        val error = payload["error"] as Map<*, *>
+        assertThat(error["code"]).isEqualTo("not_found")
+        assertThat(error["hint"]).toString().contains("list_sessions")
+    }
+
+    @Test
+    fun `坏参数返回无效入参错误`() {
+        val response = request(10, "tools/call", """{"name":"get_session_summary","arguments":{"date":"not-a-date"}}""")
+        val payload = payloadOf(response)
+        val error = payload["error"] as Map<*, *>
+        assertThat(error["code"]).isEqualTo("invalid_arguments")
+        assertThat(error["hint"]).toString().contains("yyyy-MM-dd")
+    }
+
+    @Test
+    fun `未知事件类型给出可选项`() {
+        val response =
+            request(11, "tools/call", """{"name":"list_respiratory_events","arguments":{"date":"2026-11-30","type":"NOPE"}}""")
+        val payload = payloadOf(response)
+        val error = payload["error"] as Map<*, *>
+        assertThat(error["code"]).isEqualTo("invalid_arguments")
+        assertThat(error["hint"]).toString().contains("OBSTRUCTIVE_APNEA")
+    }
+
+    /* 请求行拼装与响应解析 */
+    private fun request(id: Int, method: String, params: String): String =
+        client.request("""{"jsonrpc":"2.0","id":$id,"method":"$method","params":$params}""") ?: error("服务端关闭")
+
+    private fun resultOf(response: String): Map<*, *> = mapper.readValue(response, Map::class.java)["result"] as Map<*, *>
+
+    private fun payloadOf(response: String): Map<*, *> {
+        val result = resultOf(response)
+        val content = result["content"] as List<*>
+        val text = (content[0] as Map<*, *>)["text"].toString()
+        return mapper.readValue(text, Map::class.java)
+    }
+}
