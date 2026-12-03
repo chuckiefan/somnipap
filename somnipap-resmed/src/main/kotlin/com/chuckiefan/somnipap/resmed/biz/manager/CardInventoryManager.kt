@@ -32,10 +32,7 @@ import java.time.LocalDate
  */
 class CardInventoryManager {
     /** 全卡解析清单;卡上没有可识别的 STR 时返回 null */
-    fun buildInventory(
-        cardRoot: Path,
-        brand: String,
-    ): CardInventory? {
+    fun buildInventory(cardRoot: Path, brand: String): CardInventory? {
         val scan = scan(cardRoot)
         val str = readStr(cardRoot, scan.strFile) ?: return null
         val days = accumulateDays(cardRoot, scan, str.days)
@@ -44,10 +41,7 @@ class CardInventoryManager {
     }
 
     /** 设备识别:STR.edf 的录制附加字段内嵌 SRN 序列号(格式事实底册第 3 节) */
-    fun detectDevice(
-        cardRoot: Path,
-        brand: String,
-    ): DeviceInfo? {
+    fun detectDevice(cardRoot: Path, brand: String): DeviceInfo? {
         val scan = scan(cardRoot)
         val strFile = scan.strFile ?: return null
         return try {
@@ -64,10 +58,7 @@ class CardInventoryManager {
     private fun scan(cardRoot: Path) = SdCardScanAction(SdCardFileWrapper(cardRoot)).scan()
 
     /* STR:序列号与逐日指标;无法识别序列号或文件打不开时返回 null */
-    private fun readStr(
-        cardRoot: Path,
-        strFile: ScannedStrFileBo?,
-    ): StrParseResultBo? {
+    private fun readStr(cardRoot: Path, strFile: ScannedStrFileBo?): StrParseResultBo? {
         if (strFile == null) {
             return null
         }
@@ -82,11 +73,7 @@ class CardInventoryManager {
     }
 
     /* 逐文件解析并按治疗日归组;分夜文件经正午切分归属,STR 记录日按其起始时刻 */
-    private fun accumulateDays(
-        cardRoot: Path,
-        scan: ScanResultBo,
-        strDays: List<DailySummaryBo>,
-    ): Map<LocalDate, SessionDayBo> {
+    private fun accumulateDays(cardRoot: Path, scan: ScanResultBo, strDays: List<DailySummaryBo>): Map<LocalDate, SessionDayBo> {
         val days = LinkedHashMap<LocalDate, SessionDayBo>()
         scan.dataFiles.forEach { file ->
             val day = days.getOrPut(NoonSplit.sessionDateOf(file.stamp.startedAt)) { SessionDayBo() }
@@ -108,28 +95,23 @@ class CardInventoryManager {
     }
 
     /* 单个分夜文件解析进所属日:标注类走事件映射,其余走通道映射;返回该文件的记录数 */
-    private fun parseInto(
-        cardRoot: Path,
-        file: ScannedFileBo,
-        day: SessionDayBo,
-    ): Int = EdfFileReader.open(cardRoot.resolve(file.relativePath)).use { reader ->
-        val input = ParseInputParam(reader, file.relativePath, file.stamp.startedAt)
-        if (file.stamp.kind == FileKind.EVE || file.stamp.kind == FileKind.CSL) {
-            val result = ParseAnnotationAction().parse(input)
-            day.events += result.events
-            day.unknowns += result.unknownLabels
-        } else {
-            val result = ParseTrendAction().parse(input)
-            day.trends += result.trends
-            day.unknowns += result.unknownLabels
+    private fun parseInto(cardRoot: Path, file: ScannedFileBo, day: SessionDayBo): Int =
+        EdfFileReader.open(cardRoot.resolve(file.relativePath)).use { reader ->
+            val input = ParseInputParam(reader, file.relativePath, file.stamp.startedAt)
+            if (file.stamp.kind == FileKind.EVE || file.stamp.kind == FileKind.CSL) {
+                val result = ParseAnnotationAction().parse(input)
+                day.events += result.events
+                day.unknowns += result.unknownLabels
+            } else {
+                val result = ParseTrendAction().parse(input)
+                day.trends += result.trends
+                day.unknowns += result.unknownLabels
+            }
+            reader.header.recordCount.toInt()
         }
-        reader.header.recordCount.toInt()
-    }
 
     /* 录制原文与 EDF+ 附加字段中提取 SRN 序列号 */
-    private fun serialOf(
-        vararg fields: String,
-    ): String? {
+    private fun serialOf(vararg fields: String): String? {
         fields.forEach { field ->
             val match = SERIAL_PATTERN.find(field)
             if (match != null) {
@@ -158,7 +140,4 @@ class CardInventoryManager {
 }
 
 /** STR 文件的解析产出:序列号与逐日汇总 */
-private data class StrParseResultBo(
-    val serial: String,
-    val days: List<DailySummaryBo>,
-)
+private data class StrParseResultBo(val serial: String, val days: List<DailySummaryBo>)

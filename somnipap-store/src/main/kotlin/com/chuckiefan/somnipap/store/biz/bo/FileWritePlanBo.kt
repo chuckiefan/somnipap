@@ -1,0 +1,17 @@
+package com.chuckiefan.somnipap.store.biz.bo
+
+import com.chuckiefan.somnipap.core.inventory.ParsedFile
+import com.chuckiefan.somnipap.store.biz.domain.SourceFileDomain
+
+/** 单夜的文件写入计划 */
+data class SessionFilePlanBo(
+    /** 需要登记并写入的文件(新文件 + 内容变化的文件);existingId 非空表示复用登记行 */
+    val writeTargets: List<FileWriteTargetBo>,
+    /** 哈希未变的已登记文件(数据与登记行原样保留) */
+    val keptFiles: List<SourceFileDomain>,
+    /** 卡上已消失的登记文件数(保留期滚出;库内数据留存) */
+    val agedOutCount: Int,
+)
+
+/** 单个待写入文件:existingId 非空时替换该文件的数据贡献 */
+data class FileWriteTargetBo(val file: ParsedFile, val existingId: Long?)

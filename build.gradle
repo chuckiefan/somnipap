@@ -40,10 +40,18 @@ subprojects {
     spotless {
         kotlin {
             // 显式指向仓库根的 .editorconfig(spotless 默认不向上层目录查找);
-            // disabled 属性经 editorConfigOverride 直接注入,确保 ktlint 收到
+            // 以下属性经 editorConfigOverride 直接注入,确保 ktlint 收到:
+            // 1) 项目规范要求只用多行注释(docs/agents/kotlin-code-style.md);
+            // 2) ktlint 1.3 起移除 max-line-length 规则,不再感知行宽;块体转
+            //    表达式体与函数签名收行会把多行表达式拼回超过 140 的单行,
+            //    与 detekt 的行宽检查打架:行宽经本表注入 ktlint,两条规则禁用
             ktlint()
                 .setEditorConfigPath(rootProject.file('.editorconfig'))
-                .editorConfigOverride(['ktlint_standard_no-single-line-block-comment': 'disabled'])
+                .editorConfigOverride([
+                    'ktlint_standard_no-single-line-block-comment': 'disabled',
+                    'ktlint_standard_function-expression-body'   : 'disabled',
+                    'max_line_length'                            : '140',
+                ])
         }
     }
 

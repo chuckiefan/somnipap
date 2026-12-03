@@ -22,10 +22,7 @@ internal class EdflibWrapper private constructor(
     val annotations: List<EdfAnnotation>,
 ) : AutoCloseable {
     /** 定位到信号的指定样本处;底层读取按当前游标顺序进行 */
-    fun seek(
-        signalIndex: Int,
-        sampleOffset: Long,
-    ) {
+    fun seek(signalIndex: Int, sampleOffset: Long) {
         try {
             reader.fseek(signalIndex, sampleOffset, EDFreader.EDFSEEK_SET)
         } catch (e: Exception) {
@@ -34,10 +31,7 @@ internal class EdflibWrapper private constructor(
     }
 
     /** 从当前游标顺序读取 count 个样本(物理值) */
-    fun readPhysicalSamples(
-        signalIndex: Int,
-        count: Int,
-    ): DoubleArray {
+    fun readPhysicalSamples(signalIndex: Int, count: Int): DoubleArray {
         val buffer = DoubleArray(count)
         try {
             val read = reader.readPhysicalSamples(signalIndex, buffer)

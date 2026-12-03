@@ -121,10 +121,7 @@ object S10SyntheticCard {
     )
 
     /** 在 root 写出一张合成卡 */
-    fun writeCard(
-        root: Path,
-        options: Options = Options(),
-    ) {
+    fun writeCard(root: Path, options: Options = Options()) {
         Files.createDirectories(root.resolve("SETTINGS"))
         Files.write(root.resolve("Journal.dat"), ByteArray(0))
         Files.write(root.resolve("Identification.tgt"), ByteArray(0))
@@ -141,10 +138,7 @@ object S10SyntheticCard {
     }
 
     /* STR.edf:全卡唯一,nights 条每日记录,起始时刻为第一个治疗日正午 */
-    private fun writeStr(
-        root: Path,
-        options: Options,
-    ) {
+    private fun writeStr(root: Path, options: Options) {
         val records =
             (0 until options.nights).map { n ->
                 val samples =
@@ -182,11 +176,7 @@ object S10SyntheticCard {
     }
 
     /* 单个治疗夜的 DATALOG 文件:PLD、EVE、CSL,目录名与文件名时间戳按治疗夜开始时刻 */
-    private fun writeNight(
-        root: Path,
-        nightIndex: Int,
-        options: Options,
-    ) {
+    private fun writeNight(root: Path, nightIndex: Int, options: Options) {
         val nightStart = nightStart(nightIndex)
         val dateDir =
             Files.createDirectories(
@@ -201,11 +191,7 @@ object S10SyntheticCard {
     }
 
     /* PLD:漏气/压力×2/呼吸率,确定样本序列;按选项追加未识别信号 */
-    private fun writePld(
-        dateDir: Path,
-        nightStart: LocalDateTime,
-        options: Options,
-    ) {
+    private fun writePld(dateDir: Path, nightStart: LocalDateTime, options: Options) {
         EdfFixtureWriter.write(
             FixtureSpec(
                 path = dateDir.resolve("${stamp(nightStart)}_PLD.edf"),
@@ -262,11 +248,7 @@ object S10SyntheticCard {
     )
 
     /* 纯标注 EDF+(无数据信号)的通用写出:EVE 与 CSL 共用;同名 .crc 一并写出 */
-    private fun writeAnnotationFile(
-        edfPath: Path,
-        nightStart: LocalDateTime,
-        annotations: List<FixtureAnnotation>,
-    ) {
+    private fun writeAnnotationFile(edfPath: Path, nightStart: LocalDateTime, annotations: List<FixtureAnnotation>) {
         EdfFixtureWriter.write(
             FixtureSpec(
                 path = edfPath,

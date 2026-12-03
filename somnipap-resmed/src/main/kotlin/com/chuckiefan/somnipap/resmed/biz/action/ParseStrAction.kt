@@ -18,10 +18,7 @@ import java.time.LocalDateTime
  * 未收录标签全部报告,其数值不进入指标。
  */
 class ParseStrAction {
-    fun parse(
-        reader: EdfFileReader,
-        relativePath: String,
-    ): List<DailySummaryBo> {
+    fun parse(reader: EdfFileReader, relativePath: String): List<DailySummaryBo> {
         val start = startDateTime(reader)
         val recordDurationSeconds = reader.header.recordDurationSeconds
         val labelMap = labelMap(reader)
@@ -54,11 +51,7 @@ class ParseStrAction {
     }
 
     /* 记录 r 的指标值:物理值原样入表;未收录标签的样本不进入 */
-    private fun metricsOf(
-        labelMap: Map<Int, SummaryMetric?>,
-        reader: EdfFileReader,
-        recordIndex: Long,
-    ): Map<SummaryMetric, Double> {
+    private fun metricsOf(labelMap: Map<Int, SummaryMetric?>, reader: EdfFileReader, recordIndex: Long): Map<SummaryMetric, Double> {
         val metrics = LinkedHashMap<SummaryMetric, Double>()
         labelMap.forEach { (index, metric) ->
             if (metric != null) {

@@ -21,10 +21,8 @@ class ParsePldAndEventsTest {
 
     private val firstNightStart: LocalDateTime = LocalDateTime.of(2026, 11, 30, 21, 30, 5)
 
-    private fun firstNightFile(
-        card: Path,
-        suffix: String,
-    ): Path = card.resolve("DATALOG").resolve("20261130").resolve("20261130_213005_$suffix.edf")
+    private fun firstNightFile(card: Path, suffix: String): Path =
+        card.resolve("DATALOG").resolve("20261130").resolve("20261130_213005_$suffix.edf")
 
     @Test
     fun `PLD 信号映射到趋势通道且采样间隔按记录时长计算`() {

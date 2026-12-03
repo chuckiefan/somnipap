@@ -132,11 +132,7 @@ object EdfFixtureWriter {
     }
 
     /* 主头 256 字节;头部大小按"主头 1 + 每信号 256 字节"计算 */
-    private fun writeHeader(
-        out: FileOutputStream,
-        spec: FixtureSpec,
-        layout: FixtureLayout,
-    ) {
+    private fun writeHeader(out: FileOutputStream, spec: FixtureSpec, layout: FixtureLayout) {
         out.write(text("0", 8))
         out.write(text(spec.patient, 80))
         out.write(text(spec.recording, 80))
@@ -154,21 +150,14 @@ object EdfFixtureWriter {
      * EDF+ 在数据信号之后追加标注通道(换能器与预滤波字段必须全空格,
      * 量程为 16 位数字全幅)。
      */
-    private fun writeSignalSubheaders(
-        out: FileOutputStream,
-        spec: FixtureSpec,
-        layout: FixtureLayout,
-    ) {
+    private fun writeSignalSubheaders(out: FileOutputStream, spec: FixtureSpec, layout: FixtureLayout) {
         val channels = allChannels(spec, layout)
         writeHeadSubheaderFields(out, channels)
         writeTailSubheaderFields(out, channels)
     }
 
     /* 子头前段字段:标签/换能器/单位/物理量程,先写所有信号的同一字段再写下一字段 */
-    private fun writeHeadSubheaderFields(
-        out: FileOutputStream,
-        channels: List<FixtureSignal>,
-    ) {
+    private fun writeHeadSubheaderFields(out: FileOutputStream, channels: List<FixtureSignal>) {
         channels.forEach { out.write(text(it.label, 16, it.labelCharset)) }
         channels.forEach { out.write(text(it.transducer, 80)) }
         channels.forEach { out.write(text(it.unit, 8)) }
@@ -177,10 +166,7 @@ object EdfFixtureWriter {
     }
 
     /* 子头后段字段:数字量程/预滤波/采样数/保留 */
-    private fun writeTailSubheaderFields(
-        out: FileOutputStream,
-        channels: List<FixtureSignal>,
-    ) {
+    private fun writeTailSubheaderFields(out: FileOutputStream, channels: List<FixtureSignal>) {
         channels.forEach { out.write(number(it.digitalMinimum.toLong(), 8)) }
         channels.forEach { out.write(number(it.digitalMaximum.toLong(), 8)) }
         channels.forEach { out.write(text(it.preFiltering, 80)) }
@@ -189,10 +175,7 @@ object EdfFixtureWriter {
     }
 
     /* 子头写出的通道清单:数据信号,EDF+ 追加标注通道 */
-    private fun allChannels(
-        spec: FixtureSpec,
-        layout: FixtureLayout,
-    ): List<FixtureSignal> = if (spec.plus) {
+    private fun allChannels(spec: FixtureSpec, layout: FixtureLayout): List<FixtureSignal> = if (spec.plus) {
         spec.signals + annotationChannel(layout.annotationSamplesPerRecord)
     } else {
         spec.signals
@@ -210,11 +193,7 @@ object EdfFixtureWriter {
     )
 
     /* 数据记录区:每条记录内按信号顺序交错;EDF+ 记录尾部是标注内容加 0x00 填充 */
-    private fun writeDataRecords(
-        out: FileOutputStream,
-        spec: FixtureSpec,
-        layout: FixtureLayout,
-    ) {
+    private fun writeDataRecords(out: FileOutputStream, spec: FixtureSpec, layout: FixtureLayout) {
         spec.records.forEachIndexed { r, record ->
             record.samples.forEach { samples ->
                 samples.forEach { out.writeLeShort(it.toInt()) }
@@ -228,11 +207,7 @@ object EdfFixtureWriter {
     }
 
     /* 每条记录的标注通道内容:时间基准标注 + 本记录携带的标注,按 TAL 语法串接 */
-    private fun recordTals(
-        recordIndex: Int,
-        record: FixtureRecord,
-        recordDurationSeconds: Long,
-    ): List<Byte> {
+    private fun recordTals(recordIndex: Int, record: FixtureRecord, recordDurationSeconds: Long): List<Byte> {
         val bytes = ArrayList<Byte>()
         bytes += tal(recordIndex * recordDurationSeconds.toDouble(), null, "")
         record.annotations.forEach { bytes += tal(it.onsetSeconds, it.durationSeconds, it.text) }
@@ -244,11 +219,7 @@ object EdfFixtureWriter {
      * 起始时刻数字(由它闭合起始字段),时长字段再以 0x15 闭合;无时长时
      * 起始字段由 0x15 闭合。即:+起始 [21 时长] 20 文本 20 00。
      */
-    private fun tal(
-        onsetSeconds: Double,
-        durationSeconds: Double?,
-        text: String,
-    ): List<Byte> {
+    private fun tal(onsetSeconds: Double, durationSeconds: Double?, text: String): List<Byte> {
         val bytes = ArrayList<Byte>()
         /* EDF+ 规定起始时刻必须带正号前缀,时长则不带 */
         bytes += ("+" + edfNumber(onsetSeconds)).toByteArray(Charsets.US_ASCII).toList()
@@ -273,11 +244,7 @@ object EdfFixtureWriter {
     }
 
     /** 文本字段:左对齐,空格补位,超长报错;编码默认 US_ASCII */
-    private fun text(
-        value: String,
-        width: Int,
-        charset: Charset = Charsets.US_ASCII,
-    ): ByteArray {
+    private fun text(value: String, width: Int, charset: Charset = Charsets.US_ASCII): ByteArray {
         val bytes = value.toByteArray(charset)
         require(bytes.size <= width) { "字段超长:$value 超过 $width 字节" }
         return bytes + ByteArray(width - bytes.size) { ' '.code.toByte() }
@@ -290,18 +257,10 @@ object EdfFixtureWriter {
     }
 
     /** 数字字段:左对齐(数字在前,空格补位)——EDFlib 的校验器只接受这种形式 */
-    private fun number(
-        value: Long,
-        width: Int,
-    ): ByteArray = text(value.toString(), width)
+    private fun number(value: Long, width: Int): ByteArray = text(value.toString(), width)
 
-    private fun number(
-        value: Double,
-        width: Int,
-    ): ByteArray = text(if (value == Math.floor(value)) value.toLong().toString() else value.toString(), width)
+    private fun number(value: Double, width: Int): ByteArray =
+        text(if (value == Math.floor(value)) value.toLong().toString() else value.toString(), width)
 
-    private fun number(
-        value: Int,
-        width: Int,
-    ): ByteArray = text(value.toString(), width)
+    private fun number(value: Int, width: Int): ByteArray = text(value.toString(), width)
 }

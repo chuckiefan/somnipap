@@ -32,10 +32,7 @@ class RenderInventoryAction {
             ",治疗夜 ${inventory.sessions.size} 夜${rangeText(first, last)}"
     }
 
-    private fun rangeText(
-        first: java.time.LocalDate?,
-        last: java.time.LocalDate?,
-    ): String = if (first != null && last != null) {
+    private fun rangeText(first: java.time.LocalDate?, last: java.time.LocalDate?): String = if (first != null && last != null) {
         "($first ~ $last)"
     } else {
         ""

@@ -5,10 +5,7 @@ import java.nio.file.Path
 import java.util.ServiceLoader
 
 /** 已识别的设备:适配器与其设备标识 */
-data class ResolvedAdapter(
-    val adapter: DeviceAdapter,
-    val device: DeviceInfo,
-)
+data class ResolvedAdapter(val adapter: DeviceAdapter, val device: DeviceInfo)
 
 /** 设备适配器注册表:经 ServiceLoader 发现 classpath 上的实现 */
 object DeviceAdapterRegistry {

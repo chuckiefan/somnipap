@@ -70,11 +70,7 @@ object TestFixtures {
     }
 
     /* 普通夹具的写出定义:公共头部字段在此归一 */
-    private fun plainSpec(
-        path: Path,
-        signals: List<FixtureSignal>,
-        records: List<FixtureRecord>,
-    ): FixtureSpec = FixtureSpec(
+    private fun plainSpec(path: Path, signals: List<FixtureSignal>, records: List<FixtureRecord>): FixtureSpec = FixtureSpec(
         path = path,
         patient = "FIXTURE PATIENT",
         recording = "FIXTURE RECORDING",
@@ -86,10 +82,7 @@ object TestFixtures {
     )
 
     /* EDF+ 夹具的写出定义 */
-    private fun plusSpec(
-        path: Path,
-        records: List<FixtureRecord>,
-    ): FixtureSpec = FixtureSpec(
+    private fun plusSpec(path: Path, records: List<FixtureRecord>): FixtureSpec = FixtureSpec(
         path = path,
         patient = "PT-001 M 01-JAN-1980 Tester",
         recording = "Startdate 30-NOV-2026 ADMINCODE TECHNICIAN EQUIPMENT SRN=123456",

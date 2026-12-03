@@ -24,10 +24,7 @@ class EdfFileReader private constructor(
     private var closed = false
 
     /** 读取数据信号的整条记录样本(物理值),长度等于该信号的单记录采样数 */
-    fun readRecord(
-        signalIndex: Int,
-        recordIndex: Long,
-    ): DoubleArray {
+    fun readRecord(signalIndex: Int, recordIndex: Long): DoubleArray {
         check(!closed) { "reader 已关闭" }
         val signal = signal(signalIndex)
         require(recordIndex in 0 until header.recordCount) {
@@ -38,11 +35,7 @@ class EdfFileReader private constructor(
     }
 
     /** 读取数据信号从 offset 起 count 个样本(物理值) */
-    fun readSamples(
-        signalIndex: Int,
-        offset: Long,
-        count: Int,
-    ): DoubleArray {
+    fun readSamples(signalIndex: Int, offset: Long, count: Int): DoubleArray {
         check(!closed) { "reader 已关闭" }
         val signal = signal(signalIndex)
         require(count >= 0) { "count 不能为负: $count" }

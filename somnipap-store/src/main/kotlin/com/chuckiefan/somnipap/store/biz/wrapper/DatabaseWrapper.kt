@@ -13,9 +13,7 @@ import java.sql.SQLException
  * SQLite 数据库访问封装:连接打开、PRAGMA 设置与 Flyway 结构迁移。
  * 数据库属于本项目之外的外部系统,访问代码按约定收拢在 wrapper 包。
  */
-class DatabaseWrapper(
-    private val dbPath: Path,
-) {
+class DatabaseWrapper(private val dbPath: Path) {
     /** JDBC 连接串(sqlite 驱动按路径建库) */
     private val url: String = "jdbc:sqlite:${dbPath.toAbsolutePath()}"
 

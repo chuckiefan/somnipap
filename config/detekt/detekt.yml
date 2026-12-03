@@ -15,6 +15,10 @@ complexity:
     # 文档:形参超过 3 个须封装成 bean,即 4 个起违规,detekt 达到 4 报告
     # 数据类构造器是 bean 的字段清单本身,不参与检查(默认 ignoreDataClasses)
     functionThreshold: 4
+  NestedBlockDepth:
+    # 默认 4 对 mapper 层过紧:JDBC 标准形态是 try → PreparedStatement.use →
+    # ResultSet.use → 逐行读取,深度 4 属数据访问层的正常嵌套,放宽到 5
+    threshold: 5
   TooManyFunctions:
     # 方法行数与圈复杂度已逐方法约束,函数数量本身不构成问题,关闭
     active: false
@@ -28,7 +32,8 @@ style:
     max: 3
   MagicNumber:
     # 默认只排除 test 目录;testFixtures 同为测试夹具(EDF 字段宽度等数字
-    # 就是格式契约本身),一并排除,生产代码保留检查
+    # 就是格式契约本身),一并排除,生产代码保留检查;mapper 目录另排除,
+    # 因为其数字是 SQL 占位符序号与绑定列偏移,是位置标记不是领域数值
     excludes:
       - '**/test/**'
       - '**/androidTest/**'
@@ -40,6 +45,7 @@ style:
       - '**/iosTest/**'
       - '**/*.kts'
       - '**/testFixtures/**'
+      - '**/mapper/**'
 
 exceptions:
   TooGenericExceptionCaught:

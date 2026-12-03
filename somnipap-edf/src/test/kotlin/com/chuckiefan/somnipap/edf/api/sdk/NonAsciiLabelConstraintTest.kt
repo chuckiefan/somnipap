@@ -43,10 +43,7 @@ class NonAsciiLabelConstraintTest {
     }
 
     /* 写出单信号 EDF+,标签按指定编码落盘;写出后直接打开验证 */
-    private fun openWith(
-        label: String,
-        charset: Charset,
-    ): EdfFileReader {
+    private fun openWith(label: String, charset: Charset): EdfFileReader {
         val file = tempDir.resolve("label_${charset.name()}.edf")
         val signal = FixtureSignal(label = label, unit = "L/min", samplesPerRecord = 1, labelCharset = charset)
         EdfFixtureWriter.write(

@@ -10,9 +10,7 @@ import com.chuckiefan.somnipap.resmed.biz.wrapper.SdCardFileWrapper
  * SD 卡扫描:根目录 STR.edf 与 DATALOG 日期目录下的分夜数据文件,
  * 按文件名解析时间戳与类型,记录同名 .crc 的存在性(内容格式待实测)。
  */
-class SdCardScanAction(
-    private val files: SdCardFileWrapper,
-) {
+class SdCardScanAction(private val files: SdCardFileWrapper) {
     fun scan(): ScanResultBo {
         val allFiles = files.listFiles().toSet()
         var strFile: ScannedStrFileBo? = null
@@ -34,10 +32,7 @@ class SdCardScanAction(
     }
 
     /* 同名 .crc 的存在性(STR.edf 的校验文件是 STR.crc);内容格式待实测,当前只做存在性检查 */
-    private fun crcExists(
-        allFiles: Set<String>,
-        edfRelativePath: String,
-    ): Boolean {
+    private fun crcExists(allFiles: Set<String>, edfRelativePath: String): Boolean {
         val crcPath = edfRelativePath.replace(Regex("\\.edf$"), ".crc")
         return crcPath in allFiles
     }

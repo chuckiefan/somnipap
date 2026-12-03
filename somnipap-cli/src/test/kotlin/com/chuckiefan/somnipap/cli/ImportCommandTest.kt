@@ -15,10 +15,7 @@ class ImportCommandTest {
     @TempDir
     lateinit var tempDir: Path
 
-    private fun execute(
-        card: Path,
-        vararg args: String,
-    ): Pair<Int, String> {
+    private fun execute(card: Path, vararg args: String): Pair<Int, String> {
         val command = CommandLine(ImportCommand())
         val out = StringWriter()
         val err = StringWriter()
