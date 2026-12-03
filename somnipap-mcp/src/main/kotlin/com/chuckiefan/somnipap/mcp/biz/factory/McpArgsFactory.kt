@@ -37,6 +37,13 @@ object McpArgsFactory {
     /* 整数参数的取值范围 */
     data class IntBounds(val default: Int, val max: Int)
 
+    /** 分页偏移(非负整数;缺省 0,负数钳 0) */
+    fun offset(args: Map<String, Any?>, key: String): Int {
+        val raw = args[key] ?: return 0
+        val value = (raw as? Number)?.toInt() ?: throw McpArgumentException("参数 $key 不是整数:$raw", "$key 用非负整数")
+        return value.coerceAtLeast(0)
+    }
+
     /** 字符串参数(可省) */
     fun optionalString(args: Map<String, Any?>, key: String): String? = (args[key] as? String)?.takeIf { it.isNotBlank() }
 

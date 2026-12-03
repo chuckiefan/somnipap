@@ -37,6 +37,9 @@ class QueryTrendCommand : Runnable {
     var db: Path? = null
 
     override fun run() {
+        if (interval < 1) {
+            throw ParameterException(spec.commandLine(), "聚合区间须为正整数,收到:$interval")
+        }
         val store = SomniPapStore(db ?: LoadConfigAction().load().dbPath)
         val set =
             store.query().trendSeries(date, parseChannels(), interval) ?: throw ParameterException(spec.commandLine(), "该夜无数据:$date")

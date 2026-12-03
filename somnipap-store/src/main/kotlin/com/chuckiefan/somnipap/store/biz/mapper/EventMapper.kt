@@ -28,33 +28,39 @@ class EventMapper {
         }
     }
 
-    /** 按夜列出事件(类型过滤可省,偏移升序,SQL 端 LIMIT 截断) */
-    fun listBySession(conn: Connection, param: EventListParam): List<EventDomain> {
-        val sql =
-            if (param.type == null) {
-                "SELECT $COLUMNS FROM respiratory_event WHERE session_id = ? ORDER BY offset_s LIMIT ?"
-            } else {
-                "SELECT $COLUMNS FROM respiratory_event WHERE session_id = ? AND type = ? ORDER BY offset_s LIMIT ?"
-            }
-        try {
-            conn.prepareStatement(sql).use { statement ->
-                statement.setLong(1, param.sessionId)
-                if (param.type != null) {
-                    statement.setString(2, param.type.name)
-                    statement.setInt(3, param.limit)
-                } else {
-                    statement.setInt(2, param.limit)
+    /** 按夜列出事件(类型过滤可省,偏移升序,SQL 端 LIMIT/OFFSET 截断) */
+    fun listBySession(conn: Connection, param: EventListParam): List<EventDomain> = try {
+        conn.prepareStatement(selectSql(param.type)).use { statement ->
+            bindFilter(statement, param)
+            statement.executeQuery().use { rs ->
+                val rows = ArrayList<EventDomain>()
+                while (rs.next()) {
+                    rows += mapRow(rs)
                 }
-                statement.executeQuery().use { rs ->
-                    val rows = ArrayList<EventDomain>()
-                    while (rs.next()) {
-                        rows += mapRow(rs)
-                    }
-                    return rows
-                }
+                return rows
             }
-        } catch (e: SQLException) {
-            throw translateSql("respiratory_event 按夜查询", e)
+        }
+    } catch (e: SQLException) {
+        throw translateSql("respiratory_event 按夜查询", e)
+    }
+
+    /* 列表语句:类型过滤可省 */
+    private fun selectSql(type: RespiratoryEventType?): String = if (type == null) {
+        "SELECT $COLUMNS FROM respiratory_event WHERE session_id = ? ORDER BY offset_s LIMIT ? OFFSET ?"
+    } else {
+        "SELECT $COLUMNS FROM respiratory_event WHERE session_id = ? AND type = ? ORDER BY offset_s LIMIT ? OFFSET ?"
+    }
+
+    /* 参数绑定:夜主键、可选类型、条数与偏移 */
+    private fun bindFilter(statement: PreparedStatement, param: EventListParam) {
+        statement.setLong(1, param.sessionId)
+        if (param.type != null) {
+            statement.setString(2, param.type.name)
+            statement.setInt(3, param.limit)
+            statement.setInt(4, param.offset)
+        } else {
+            statement.setInt(2, param.limit)
+            statement.setInt(3, param.offset)
         }
     }
 

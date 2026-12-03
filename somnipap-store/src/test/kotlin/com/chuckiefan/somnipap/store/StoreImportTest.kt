@@ -8,6 +8,7 @@ import com.chuckiefan.somnipap.core.inventory.FileKind
 import com.chuckiefan.somnipap.core.inventory.ParsedFile
 import com.chuckiefan.somnipap.core.inventory.SessionInventory
 import com.chuckiefan.somnipap.core.inventory.TherapySession
+import com.chuckiefan.somnipap.core.query.EventQuery
 import com.chuckiefan.somnipap.core.trend.TrendChannel
 import com.chuckiefan.somnipap.core.trend.TrendSeries
 import com.chuckiefan.somnipap.store.api.sdk.SomniPapStore
@@ -259,7 +260,7 @@ class StoreImportTest {
         val query = store.query()
 
         assertThat(query.listSessions(null, null, -1)).isEmpty()
-        val page = query.events(StoreCardFixtures.firstNight(), null, -1)
+        val page = query.events(EventQuery(StoreCardFixtures.firstNight(), null, -1))
         assertThat(page.total).isEqualTo(2)
         assertThat(page.events).isEmpty()
         assertThat(page.truncated).isTrue()

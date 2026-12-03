@@ -4,6 +4,7 @@ import com.chuckiefan.somnipap.core.event.RespiratoryEventType
 import com.chuckiefan.somnipap.core.inventory.UnknownLabel
 import com.chuckiefan.somnipap.core.inventory.UnknownLabelKind
 import com.chuckiefan.somnipap.core.query.EventPage
+import com.chuckiefan.somnipap.core.query.EventQuery
 import com.chuckiefan.somnipap.core.summary.SummaryMetric
 import com.chuckiefan.somnipap.core.trend.TrendChannel
 import com.chuckiefan.somnipap.store.api.sdk.SomniPapStore
@@ -91,7 +92,7 @@ class StoreQueryTest {
         store.import(cardRoot(), StoreCardFixtures.inventoryOf(nights = 1))
         val query = store.query()
 
-        val page = query.events(firstNight, null, 1)
+        val page = query.events(EventQuery(firstNight, null, 1))
 
         assertThat(page.total).isEqualTo(2)
         assertThat(page.truncated).isTrue()
@@ -100,10 +101,11 @@ class StoreQueryTest {
         assertThat(page.events[0].occurredAt).isEqualTo(firstNight.atTime(22, 30, 5))
         assertThat(page.events[0].durationSeconds).isEqualTo(15.0)
 
-        val hypopneas = query.events(firstNight, RespiratoryEventType.HYPOPNEA, 10)
+        val hypopneas = query.events(EventQuery(firstNight, RespiratoryEventType.HYPOPNEA, 10))
         assertThat(hypopneas.total).isEqualTo(1)
         assertThat(hypopneas.truncated).isFalse()
-        assertThat(query.events(firstNight.plusDays(4), null, 10)).isEqualTo(EventPage(firstNight.plusDays(4), 0, false, emptyList()))
+        assertThat(query.events(EventQuery(firstNight.plusDays(4), null, 10)))
+            .isEqualTo(EventPage(firstNight.plusDays(4), 0, false, emptyList()))
     }
 
     @Test

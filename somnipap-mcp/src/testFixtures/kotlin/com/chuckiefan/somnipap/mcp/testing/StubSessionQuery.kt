@@ -3,6 +3,7 @@ package com.chuckiefan.somnipap.mcp.testing
 import com.chuckiefan.somnipap.core.event.RespiratoryEventType
 import com.chuckiefan.somnipap.core.query.DeviceOverview
 import com.chuckiefan.somnipap.core.query.EventPage
+import com.chuckiefan.somnipap.core.query.EventQuery
 import com.chuckiefan.somnipap.core.query.EventRecord
 import com.chuckiefan.somnipap.core.query.MetricStatistics
 import com.chuckiefan.somnipap.core.query.PeriodStatistics
@@ -14,6 +15,7 @@ import com.chuckiefan.somnipap.core.query.TrendPointSeries
 import com.chuckiefan.somnipap.core.query.TrendSeriesSet
 import com.chuckiefan.somnipap.core.summary.SessionSummary
 import com.chuckiefan.somnipap.core.summary.SummaryMetric
+import com.chuckiefan.somnipap.core.summary.TherapySettings
 import com.chuckiefan.somnipap.core.trend.TrendChannel
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -59,7 +61,8 @@ class StubSessionQuery : SessionQuery {
         )
     }
 
-    override fun events(date: LocalDate, type: RespiratoryEventType?, limit: Int): EventPage {
+    override fun events(query: EventQuery): EventPage {
+        val date = query.sessionDate
         if (date != firstNight && date != secondNight) {
             return EventPage(date, 0, false, emptyList())
         }
@@ -68,8 +71,10 @@ class StubSessionQuery : SessionQuery {
                 EventRecord(date.atTime(22, 30, 5), RespiratoryEventType.OBSTRUCTIVE_APNEA, 15.0),
                 EventRecord(date.atTime(23, 30, 5), RespiratoryEventType.HYPOPNEA, 10.0),
             )
-        val filtered = all.filter { type == null || it.type == type }
-        return EventPage(date, filtered.size, filtered.size > limit, filtered.take(limit))
+        val filtered = all.filter { query.type == null || it.type == query.type }
+        val shown = filtered.drop(query.offset).take(query.limit)
+        val end = query.offset + shown.size
+        return EventPage(date, filtered.size, filtered.size > end, shown, end.takeIf { filtered.size > end })
     }
 
     override fun periodStatistics(from: LocalDate, to: LocalDate, metrics: Collection<SummaryMetric>): PeriodStatistics = PeriodStatistics(
@@ -79,7 +84,16 @@ class StubSessionQuery : SessionQuery {
         metrics.associateWith { MetricStatistics(2, 5.0, 5.0) },
     )
 
-    override fun therapySettings(date: LocalDate?): TherapySettingsAt? = null
+    override fun therapySettings(date: LocalDate?): TherapySettingsAt? {
+        val at =
+            when (date) {
+                null -> secondNight
+                firstNight -> firstNight
+                secondNight -> secondNight
+                else -> null
+            } ?: return null
+        return TherapySettingsAt(at, TherapySettings("APAP", 6.0, 12.0, "EPR", 2))
+    }
 
     override fun deviceOverview(): DeviceOverview = DeviceOverview(
         serialNumber = "SN123456",

@@ -29,6 +29,29 @@ class SessionMapper {
             setString(2, sessionDate.toString())
         }
 
+    /** 最新治疗夜(日期最大;无夜时返回 null) */
+    fun findLatest(conn: Connection, deviceId: Long): SessionDomain? = one(
+        conn,
+        "SELECT $COLUMNS FROM session WHERE device_id = ? ORDER BY session_date DESC LIMIT 1",
+        deviceId,
+    )
+
+    /** 单行查询 */
+    private fun one(conn: Connection, sql: String, deviceId: Long): SessionDomain? = try {
+        conn.prepareStatement(sql).use { statement ->
+            statement.setLong(1, deviceId)
+            statement.executeQuery().use { rs ->
+                if (rs.next()) {
+                    mapRow(rs)
+                } else {
+                    null
+                }
+            }
+        }
+    } catch (e: SQLException) {
+        throw translateSql("session 最新夜查询", e)
+    }
+
     /** 范围查询夜列表(日期升序,limit 截断) */
     fun listByRange(conn: Connection, param: SessionRangeParam): List<SessionDomain> {
         val filter = rangeFilter(param)

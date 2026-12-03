@@ -4,6 +4,7 @@ import com.chuckiefan.somnipap.core.event.RespiratoryEventType
 import com.chuckiefan.somnipap.core.inventory.UnknownLabel
 import com.chuckiefan.somnipap.core.query.DeviceOverview
 import com.chuckiefan.somnipap.core.query.EventPage
+import com.chuckiefan.somnipap.core.query.EventQuery
 import com.chuckiefan.somnipap.core.query.PeriodStatistics
 import com.chuckiefan.somnipap.core.query.SessionDetail
 import com.chuckiefan.somnipap.core.query.SessionListItem
@@ -23,7 +24,6 @@ import com.chuckiefan.somnipap.store.biz.action.TrendSeriesAction
 import com.chuckiefan.somnipap.store.biz.action.UnknownLabelsAction
 import com.chuckiefan.somnipap.store.biz.bo.SessionUnknownLabelsBo
 import com.chuckiefan.somnipap.store.biz.exceptions.StoreException
-import com.chuckiefan.somnipap.store.biz.param.EventQueryParam
 import com.chuckiefan.somnipap.store.biz.param.PeriodQueryParam
 import com.chuckiefan.somnipap.store.biz.param.SessionRangeParam
 import com.chuckiefan.somnipap.store.biz.param.TrendQueryParam
@@ -45,8 +45,12 @@ class QueryManager(private val database: DatabaseWrapper) : SessionQuery {
     override fun trendSeries(date: LocalDate, channels: Collection<TrendChannel>, intervalMinutes: Int): TrendSeriesSet? =
         read { conn -> TrendSeriesAction().series(conn, TrendQueryParam(date, channels, intervalMinutes)) }
 
-    override fun events(date: LocalDate, type: RespiratoryEventType?, limit: Int): EventPage =
-        read { conn -> EventListAction().page(conn, EventQueryParam(date, type, limit.coerceAtLeast(MIN_LIMIT))) }
+    override fun events(query: EventQuery): EventPage = read { conn ->
+        EventListAction().page(
+            conn,
+            query.copy(limit = query.limit.coerceAtLeast(MIN_LIMIT), offset = query.offset.coerceAtLeast(MIN_LIMIT)),
+        )
+    }
 
     override fun periodStatistics(from: LocalDate, to: LocalDate, metrics: Collection<SummaryMetric>): PeriodStatistics =
         read { conn -> PeriodStatsAction().statistics(conn, PeriodQueryParam(from, to, metrics)) }

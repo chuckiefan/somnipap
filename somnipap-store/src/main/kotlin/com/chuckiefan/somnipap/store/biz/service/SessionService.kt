@@ -22,6 +22,9 @@ class SessionService {
     /** 范围取夜列表 */
     fun listByRange(conn: Connection, param: SessionRangeParam): List<SessionDomain> = mapper.listByRange(conn, param)
 
+    /** 最新治疗夜(date 为空的设置查询用) */
+    fun findLatest(conn: Connection, deviceId: Long): SessionDomain? = mapper.findLatest(conn, deviceId)
+
     /** 设备聚合统计 */
     fun stats(conn: Connection, deviceId: Long): SessionStatsBo = mapper.stats(conn, deviceId)
 

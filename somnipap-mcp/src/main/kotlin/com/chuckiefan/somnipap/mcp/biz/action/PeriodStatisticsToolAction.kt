@@ -2,6 +2,8 @@ package com.chuckiefan.somnipap.mcp.biz.action
 
 import com.chuckiefan.somnipap.core.query.PeriodStatistics
 import com.chuckiefan.somnipap.core.query.SessionQuery
+import com.chuckiefan.somnipap.mcp.biz.catalog.McpLimits
+import com.chuckiefan.somnipap.mcp.biz.exceptions.McpArgumentException
 import com.chuckiefan.somnipap.mcp.biz.factory.McpArgsFactory
 import com.chuckiefan.somnipap.mcp.biz.factory.McpResponseFactory
 import io.modelcontextprotocol.spec.McpSchema
@@ -11,9 +13,21 @@ class PeriodStatisticsToolAction(private val query: SessionQuery) : ToolAction {
     override fun call(args: Map<String, Any?>): McpSchema.CallToolResult {
         val from = McpArgsFactory.date(args, "from")
         val to = McpArgsFactory.date(args, "to")
+        validateRange(from, to)
         val metrics = McpArgsFactory.metrics(args)
         val stats = query.periodStatistics(from, to, metrics)
         return McpResponseFactory.ok(payload(stats))
+    }
+
+    /* 区间校验:起止顺序与夜数上限(规划 7.3 节) */
+    private fun validateRange(from: java.time.LocalDate, to: java.time.LocalDate) {
+        if (to.isBefore(from)) {
+            throw McpArgumentException("结束日早于起始日:$from ~ $to", "from 应早于或等于 to")
+        }
+        val nights = java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1
+        if (nights > McpLimits.PERIOD_MAX_NIGHTS) {
+            throw McpArgumentException("统计区间过大:共 $nights 夜", "把区间缩短到 ${McpLimits.PERIOD_MAX_NIGHTS} 夜以内")
+        }
     }
 
     /* 响应载荷 */

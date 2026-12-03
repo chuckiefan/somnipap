@@ -12,7 +12,7 @@ data class EventRecord(
     val durationSeconds: Double?,
 )
 
-/** 事件列表页:超出 limit 时截断并给出事件总数 */
+/** 事件列表页:超出 limit 时截断并给出事件总数与续页偏移 */
 data class EventPage(
     /** 治疗日(正午切分) */
     val sessionDate: LocalDate,
@@ -21,4 +21,6 @@ data class EventPage(
     /** 返回列表是否被 limit 截断 */
     val truncated: Boolean,
     val events: List<EventRecord>,
+    /** 下一页起始偏移(按 offset+limit 续取);没有更多事件时为 null */
+    val nextOffset: Int? = null,
 )

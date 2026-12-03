@@ -20,8 +20,8 @@ interface SessionQuery {
     /** 聚合趋势序列:指定通道按分钟区间聚合;该夜不存在时返回 null */
     fun trendSeries(date: LocalDate, channels: Collection<TrendChannel>, intervalMinutes: Int): TrendSeriesSet?
 
-    /** 事件列表:按类型过滤(可省),返回截断标记与事件总数;该夜不存在时返回空页 */
-    fun events(date: LocalDate, type: RespiratoryEventType?, limit: Int): EventPage
+    /** 事件列表:按类型过滤(可省),返回截断标记、事件总数与续页偏移;该夜不存在时返回空页 */
+    fun events(query: EventQuery): EventPage
 
     /** 跨夜统计:区间内逐夜序列与所选指标的均值/中位数 */
     fun periodStatistics(from: LocalDate, to: LocalDate, metrics: Collection<SummaryMetric>): PeriodStatistics

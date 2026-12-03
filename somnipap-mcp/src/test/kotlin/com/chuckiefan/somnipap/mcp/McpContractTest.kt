@@ -126,13 +126,18 @@ class McpContractTest {
     }
 
     @Test
-    fun `未知事件类型给出可选项`() {
-        val response =
+    fun `未知事件类型被 schema 拒绝且合法类型可过滤`() {
+        // schema 的 enum 先行拦截(SDK 层 isError),非法类型不进入业务分发
+        val rejected =
             request(11, "tools/call", """{"name":"list_respiratory_events","arguments":{"date":"2026-11-30","type":"NOPE"}}""")
-        val payload = payloadOf(response)
-        val error = payload["error"] as Map<*, *>
-        assertThat(error["code"]).isEqualTo("invalid_arguments")
-        assertThat(error["hint"]).toString().contains("OBSTRUCTIVE_APNEA")
+        assertThat(rejected).contains("isError")
+
+        val filtered =
+            payloadOf(
+                request(20, "tools/call", """{"name":"list_respiratory_events","arguments":{"date":"2026-11-30","type":"HYPOPNEA"}}"""),
+            )
+        assertThat(filtered["total"]).isEqualTo(1)
+        assertThat(filtered["type"]).isEqualTo("HYPOPNEA")
     }
 
     @Test
@@ -142,6 +147,62 @@ class McpContractTest {
         val prompts = result["prompts"] as List<*>
         val names = prompts.map { (it as Map<*, *>)["name"] }
         assertThat(names).containsExactly("sleep-report")
+    }
+
+    @Test
+    fun `资源模板按治疗日读取夜汇总`() {
+        val response = request(14, "resources/read", """{"uri":"somnipap://sessions/2026-11-30/summary"}""")
+        val result = resultOf(response)
+        val contents = result["contents"] as List<*>
+        val payload = mapper.readValue((contents[0] as Map<*, *>)["text"].toString(), Map::class.java)
+        assertThat((payload["summary"] as Map<*, *>)["ahi"]).isEqualTo(4.5)
+    }
+
+    @Test
+    fun `资源模板坏日期返回错误结构`() {
+        val response = request(15, "resources/read", """{"uri":"somnipap://sessions/not-a-date/summary"}""")
+        val result = resultOf(response)
+        val contents = result["contents"] as List<*>
+        val payload = mapper.readValue((contents[0] as Map<*, *>)["text"].toString(), Map::class.java)
+        assertThat((payload["error"] as Map<*, *>)["code"]).isEqualTo("invalid_arguments")
+    }
+
+    @Test
+    fun `事件清单分页给出续页偏移`() {
+        val first =
+            payloadOf(request(16, "tools/call", """{"name":"list_respiratory_events","arguments":{"date":"2026-11-30","limit":1}}"""))
+        assertThat(first["truncated"]).isEqualTo(true)
+        assertThat(first["next_offset"]).isEqualTo(1)
+
+        val second =
+            payloadOf(
+                request(17, "tools/call", """{"name":"list_respiratory_events","arguments":{"date":"2026-11-30","limit":1,"offset":1}}"""),
+            )
+        assertThat((second["events"] as List<*>).size).isEqualTo(1)
+        assertThat((second["events"] as List<*>)[0].toString()).contains("HYPOPNEA")
+        assertThat(second["next_offset"]).isNull()
+    }
+
+    @Test
+    fun `治疗设置缺省日期取最新夜`() {
+        val response = request(18, "tools/call", """{"name":"get_therapy_settings","arguments":{}}""")
+        val payload = payloadOf(response)
+        assertThat(payload["date"]).isEqualTo("2026-12-01")
+        val settings = payload["settings"] as Map<*, *>
+        assertThat(settings["mode"]).isEqualTo("APAP")
+    }
+
+    @Test
+    fun `统计区间过大给出明确提示`() {
+        val response =
+            request(
+                19,
+                "tools/call",
+                """{"name":"get_period_statistics","arguments":{"from":"2020-01-01","to":"2026-12-01","metrics":["AHI"]}}""",
+            )
+        val payload = payloadOf(response)
+        assertThat((payload["error"] as Map<*, *>)["code"]).isEqualTo("invalid_arguments")
+        assertThat(payload["error"].toString()).contains("400")
     }
 
     @Test

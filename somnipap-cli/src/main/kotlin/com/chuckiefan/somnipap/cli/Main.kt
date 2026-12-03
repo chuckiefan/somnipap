@@ -20,6 +20,13 @@ import kotlin.system.exitProcess
 class Main
 
 fun main(args: Array<String>) {
+    val commandLine = CommandLine(Main())
+    // 运行期错误只呈现消息(库路径错误、导入失败等),不打栈回溯
+    commandLine.executionExceptionHandler =
+        CommandLine.IExecutionExceptionHandler { ex, cmd, _ ->
+            cmd.err.println("执行失败:${ex.message ?: ex::class.simpleName}")
+            1
+        }
     @Suppress("SpreadOperator")
-    exitProcess(CommandLine(Main()).execute(*args))
+    exitProcess(commandLine.execute(*args))
 }

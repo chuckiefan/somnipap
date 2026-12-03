@@ -116,7 +116,7 @@ class SomniPapMcpServer(private val query: SessionQuery) {
                 .mimeType("application/json")
                 .build()
         return McpServerFeatures.SyncResourceSpecification(resource) { _, _ ->
-            textResult(DEVICE_INFO_URI, DeviceInfoToolAction(query).call(emptyMap()))
+            deviceResult()
         }
     }
 
@@ -129,10 +129,28 @@ class SomniPapMcpServer(private val query: SessionQuery) {
                 .mimeType("application/json")
                 .build()
         return McpServerFeatures.SyncResourceTemplateSpecification(template) { _, request ->
-            val date = request.uri().substringAfterLast('/')
-            textResult(request.uri(), SessionSummaryToolAction(query).call(mapOf("date" to date)))
+            templateResult(request.uri())
         }
     }
+
+    /* 设备概况资源:错误同样翻译为统一结构(以错误 JSON 作为资源内容) */
+    private fun deviceResult(): McpSchema.ReadResourceResult = try {
+        textResult(DEVICE_INFO_URI, DeviceInfoToolAction(query).call(emptyMap()))
+    } catch (e: Exception) {
+        textResult(DEVICE_INFO_URI, McpResponseFactory.internalError(e))
+    }
+
+    /* 模板资源读取:URI 中段为治疗日;入参错误与内部错误翻译为统一结构 */
+    private fun templateResult(uri: String): McpSchema.ReadResourceResult = try {
+        textResult(uri, SessionSummaryToolAction(query).call(mapOf(DATE_ARGUMENT to uriDate(uri))))
+    } catch (e: McpArgumentException) {
+        textResult(uri, McpResponseFactory.argumentError(e))
+    } catch (e: Exception) {
+        textResult(uri, McpResponseFactory.internalError(e))
+    }
+
+    /* 模板 URI 形如 somnipap://sessions/{date}/summary,取中段 */
+    private fun uriDate(uri: String): String = uri.removePrefix(TEMPLATE_PREFIX).removeSuffix("/summary")
 
     /* 工具结果转资源内容(JSON 文本) */
     private fun textResult(uri: String, result: McpSchema.CallToolResult): McpSchema.ReadResourceResult {
@@ -149,6 +167,10 @@ class SomniPapMcpServer(private val query: SessionQuery) {
         const val DEVICE_INFO_URI = "somnipap://device/info"
 
         const val SESSION_SUMMARY_TEMPLATE = "somnipap://sessions/{date}/summary"
+
+        const val TEMPLATE_PREFIX = "somnipap://sessions/"
+
+        const val DATE_ARGUMENT = "date"
 
         const val PROMPT_SLEEP_REPORT = "sleep-report"
 

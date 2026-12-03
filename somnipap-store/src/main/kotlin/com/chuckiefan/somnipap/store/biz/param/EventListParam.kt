@@ -8,4 +8,6 @@ data class EventListParam(
     /** 类型过滤;null 不过滤 */
     val type: RespiratoryEventType?,
     val limit: Int,
+    /** 起始偏移(续页) */
+    val offset: Int = 0,
 )

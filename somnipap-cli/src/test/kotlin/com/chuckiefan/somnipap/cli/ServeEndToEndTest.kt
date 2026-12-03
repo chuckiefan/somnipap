@@ -51,6 +51,7 @@ class ServeEndToEndTest {
             check(exitCode == 0) { "导入失败,退出码 $exitCode" }
             store = SomniPapStore(tempDir.resolve("somnipap.db"))
             client = StdioTestClient(store.query())
+            client.initialize("""{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"e2e","version":"0"}}""")
         }
 
         @JvmStatic
@@ -70,17 +71,10 @@ class ServeEndToEndTest {
             val text = (content[0] as Map<*, *>)["text"].toString()
             return mapper.readValue(text, Map::class.java)
         }
-
-        /* 每个用例独立握手,互不依赖执行顺序 */
-        private fun initialize() {
-            client.initialize("""{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"e2e","version":"0"}}""")
-        }
     }
 
     @Test
     fun `stdio 会话走通握手到单夜查询`() {
-        initialize()
-
         val sessions = call("list_sessions", "{}")
         assertThat(sessions["count"]).isEqualTo(2)
 
@@ -90,8 +84,6 @@ class ServeEndToEndTest {
 
     @Test
     fun `stdio 会话设备信息脱敏真实序列号`() {
-        initialize()
-
         val info = call("get_device_info", "{}")
         assertThat(info["serial_masked"]).isEqualTo("12****78")
         assertThat(info.toString()).doesNotContain(S10SyntheticCard.SERIAL)

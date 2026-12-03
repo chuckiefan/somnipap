@@ -3,6 +3,7 @@ package com.chuckiefan.somnipap.cli.api.cli
 import com.chuckiefan.somnipap.cli.biz.action.LoadConfigAction
 import com.chuckiefan.somnipap.cli.biz.action.RenderEventsAction
 import com.chuckiefan.somnipap.core.event.RespiratoryEventType
+import com.chuckiefan.somnipap.core.query.EventQuery
 import com.chuckiefan.somnipap.store.api.sdk.SomniPapStore
 import picocli.CommandLine.Command
 import picocli.CommandLine.Model.CommandSpec
@@ -33,7 +34,7 @@ class QueryEventsCommand : Runnable {
 
     override fun run() {
         val store = SomniPapStore(db ?: LoadConfigAction().load().dbPath)
-        val page = store.query().events(date, parseType(), limit)
+        val page = store.query().events(EventQuery(date, parseType(), limit))
         if (page.total == 0 && store.query().sessionDetail(date) == null) {
             throw ParameterException(spec.commandLine(), "该夜无数据:$date")
         }

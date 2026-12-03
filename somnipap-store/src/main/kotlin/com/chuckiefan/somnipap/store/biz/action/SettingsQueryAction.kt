@@ -3,7 +3,6 @@ package com.chuckiefan.somnipap.store.biz.action
 import com.chuckiefan.somnipap.core.query.TherapySettingsAt
 import com.chuckiefan.somnipap.store.biz.domain.SessionDomain
 import com.chuckiefan.somnipap.store.biz.factory.DomainFactory
-import com.chuckiefan.somnipap.store.biz.param.SessionRangeParam
 import com.chuckiefan.somnipap.store.biz.service.DeviceService
 import com.chuckiefan.somnipap.store.biz.service.SessionService
 import com.chuckiefan.somnipap.store.biz.service.SettingService
@@ -23,7 +22,7 @@ class SettingsQueryAction {
     private fun sessionOf(conn: Connection, sessionDate: LocalDate?): SessionDomain? {
         val device = DeviceService().findLatest(conn) ?: return null
         return if (sessionDate == null) {
-            SessionService().listByRange(conn, SessionRangeParam(device.id, null, null, 1)).firstOrNull()
+            SessionService().findLatest(conn, device.id)
         } else {
             SessionService().findByDate(conn, device.id, sessionDate)
         }
