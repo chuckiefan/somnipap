@@ -10,7 +10,7 @@ import java.io.PrintWriter
 import java.io.StringWriter
 import java.nio.file.Path
 
-/** import 命令:dry-run 打印每夜解析清单 */
+/** import 命令:dry-run 清单与真实导入(幂等跳过) */
 class ImportCommandTest {
     @TempDir
     lateinit var tempDir: Path
@@ -24,6 +24,10 @@ class ImportCommandTest {
         val exitCode = command.execute("--card", card.toString(), *args)
         return exitCode to (out.toString() + err.toString())
     }
+
+    private fun dbPath(): String = tempDir.resolve("somnipap.db").toString()
+
+    private fun archivePath(): String = tempDir.resolve("archive").toString()
 
     @Test
     fun `dry-run 打印设备与每夜清单`() {
@@ -67,13 +71,55 @@ class ImportCommandTest {
     }
 
     @Test
-    fun `缺少 dry-run 时提示阶段 2 仅支持解析清单`() {
+    fun `默认导入写库并打印逐夜结果`() {
         val card = tempDir.resolve("card")
-        S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 1))
+        S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 2))
 
-        val (exitCode, output) = execute(card)
+        val (exitCode, output) = execute(card, "--db", dbPath(), "--archive", archivePath())
+
+        assertThat(exitCode).isZero()
+        assertThat(output).contains("新夜 2")
+        assertThat(output).contains("跳过 0")
+        assertThat(output).contains("样本")
+    }
+
+    @Test
+    fun `重复导入跳过全部夜`() {
+        val card = tempDir.resolve("card")
+        S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 2))
+        val args = arrayOf("--db", dbPath(), "--archive", archivePath())
+        execute(card, *args)
+
+        val (exitCode, output) = execute(card, *args)
+
+        assertThat(exitCode).isZero()
+        assertThat(output).contains("新夜 0")
+        assertThat(output).contains("跳过 2")
+    }
+
+    @Test
+    fun `full 强制重扫不产生重复数据`() {
+        val card = tempDir.resolve("card")
+        S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 2))
+        val args = arrayOf("--db", dbPath(), "--archive", archivePath())
+        execute(card, *args)
+
+        val (exitCode, output) = execute(card, "--full", *args)
+
+        assertThat(exitCode).isZero()
+        assertThat(output).contains("刷新 2")
+        val second = execute(card, *args)
+        assertThat(second.second).contains("跳过 2")
+    }
+
+    @Test
+    fun `未指定卡且无配置默认卡时报错`() {
+        val command = CommandLine(ImportCommand())
+        val err = StringWriter()
+        command.err = PrintWriter(err)
+        val exitCode = command.execute("--db", dbPath())
 
         assertThat(exitCode).isNotZero()
-        assertThat(output).contains("--dry-run")
+        assertThat(err.toString()).contains("--card")
     }
 }

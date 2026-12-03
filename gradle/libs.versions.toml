@@ -14,6 +14,8 @@ assertj = "3.27.7"
 # 阶段 3(store);flyway-core 11.x 内置 SQLite 支持,无需独立数据库模块
 sqlite = "3.54.1.0"
 flyway = "11.8.2"
+# 阶段 3(cli)配置解析:Jackson 3 与 MCP SDK 的传递依赖同一版本线
+jackson = "3.1.8"
 # 预登记:阶段 4(mcp)
 mcpSdk = "2.2.0"
 # 预登记:阶段 2 起(cli)
@@ -26,6 +28,7 @@ assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
 flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
+jackson-toml = { module = "tools.jackson.dataformat:jackson-dataformat-toml", version.ref = "jackson" }
 mcp-sdk = { module = "io.modelcontextprotocol.sdk:mcp", version.ref = "mcpSdk" }
 picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
 

@@ -5,6 +5,8 @@ dependencies {
     implementation project(':somnipap-store')
     implementation project(':somnipap-mcp')
     implementation libs.picocli
-    // dry-run 测试复用 resmed 模块的合成卡夹具
+    // 配置文件(~/.somnipap/config.toml)解析:Jackson 3 的 TOML 模块(决策 D10)
+    implementation libs.jackson.toml
+    // dry-run 与导入测试复用 resmed 模块的合成卡夹具
     testImplementation(testFixtures(project(':somnipap-resmed')))
 }
