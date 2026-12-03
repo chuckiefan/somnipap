@@ -15,6 +15,7 @@ import java.nio.file.Path
 
 /** somnipap import:扫卡、解析、入库;--dry-run 只打印解析清单 */
 @Command(
+    mixinStandardHelpOptions = true,
     name = "import",
     description = ["扫描呼吸机 SD 卡并导入数据库(--dry-run 只打印每夜解析清单)"],
 )

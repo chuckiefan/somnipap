@@ -13,7 +13,7 @@ import java.nio.file.Path
 import java.time.LocalDate
 
 /** query night <日期>:单夜详情 */
-@Command(name = "night", description = ["单夜详情:汇总指标、治疗设置与数据概况"])
+@Command(mixinStandardHelpOptions = true, name = "night", description = ["单夜详情:汇总指标、治疗设置与数据概况"])
 class QueryNightCommand : Runnable {
     @Spec
     lateinit var spec: CommandSpec

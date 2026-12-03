@@ -14,7 +14,7 @@ import java.nio.file.Path
 import java.time.LocalDate
 
 /** query trend <日期>:聚合趋势序列 */
-@Command(name = "trend", description = ["聚合趋势:按分钟区间归并的通道序列"])
+@Command(mixinStandardHelpOptions = true, name = "trend", description = ["聚合趋势:按分钟区间归并的通道序列"])
 class QueryTrendCommand : Runnable {
     @Spec
     lateinit var spec: CommandSpec

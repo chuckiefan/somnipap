@@ -14,7 +14,7 @@ import java.nio.file.Path
 import java.time.LocalDate
 
 /** query events <日期>:呼吸事件清单 */
-@Command(name = "events", description = ["呼吸事件清单:时刻、类型与时长"])
+@Command(mixinStandardHelpOptions = true, name = "events", description = ["呼吸事件清单:时刻、类型与时长"])
 class QueryEventsCommand : Runnable {
     @Spec
     lateinit var spec: CommandSpec

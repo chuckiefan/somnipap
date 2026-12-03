@@ -7,7 +7,7 @@ import picocli.CommandLine.Command
 import picocli.CommandLine.Option
 
 /** somnipap serve:启动 MCP 服务(stdio 传输,客户端经标准输入输出通信) */
-@Command(name = "serve", description = ["启动 MCP 服务(stdio 传输;HTTP 为后续版本预留)"])
+@Command(mixinStandardHelpOptions = true, name = "serve", description = ["启动 MCP 服务(stdio 传输;HTTP 为后续版本预留)"])
 class ServeCommand : Runnable {
     @Option(names = ["--db"], description = ["数据库文件路径(覆盖配置)"])
     var db: java.nio.file.Path? = null

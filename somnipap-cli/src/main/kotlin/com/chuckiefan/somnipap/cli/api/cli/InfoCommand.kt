@@ -10,7 +10,7 @@ import picocli.CommandLine.Spec
 import java.nio.file.Path
 
 /** somnipap info:设备信息与数据覆盖范围 */
-@Command(name = "info", description = ["显示设备信息与数据覆盖范围"])
+@Command(mixinStandardHelpOptions = true, name = "info", description = ["显示设备信息与数据覆盖范围"])
 class InfoCommand : Runnable {
     @Spec
     lateinit var spec: CommandSpec

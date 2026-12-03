@@ -13,6 +13,8 @@ import kotlin.system.exitProcess
 @Command(
     name = "somnipap",
     description = ["夜息:睡眠呼吸机数据中枢"],
+    version = ["夜息 SomniPAP 0.1.0"],
+    mixinStandardHelpOptions = true,
     subcommands = [ImportCommand::class, QueryCommand::class, InfoCommand::class, DoctorCommand::class, ServeCommand::class],
 )
 class Main

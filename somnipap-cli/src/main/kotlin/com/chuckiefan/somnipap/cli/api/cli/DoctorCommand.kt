@@ -12,6 +12,7 @@ import java.nio.file.Path
 
 /** somnipap doctor:数据库完整性、未识别标签与卡上数据过期提醒 */
 @Command(
+    mixinStandardHelpOptions = true,
     name = "doctor",
     description = ["体检:数据库概况、未识别标签报告、卡上数据距过期的天数提醒"],
 )
