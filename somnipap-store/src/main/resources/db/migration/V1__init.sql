@@ -129,6 +129,8 @@ CREATE TABLE trend_minute (
     PRIMARY KEY (session_id, minute)
 );
 
+-- 呼吸事件:业务唯一键与趋势真相表同构(夜 + 来源文件 + 偏移 + 类型),
+-- 数据库层挡下归属缺陷造成的重复插入(同秒同类型视为重复)
 CREATE TABLE respiratory_event (
     id         INTEGER PRIMARY KEY,
     session_id INTEGER NOT NULL REFERENCES session(id),
@@ -136,10 +138,16 @@ CREATE TABLE respiratory_event (
     offset_s   INTEGER NOT NULL,
     duration_s REAL,
     type       TEXT    NOT NULL,
-    raw_json   TEXT
+    raw_json   TEXT,
+    UNIQUE (session_id, file_id, offset_s, type)
 );
 
 CREATE INDEX idx_respiratory_event_session ON respiratory_event (session_id, type, offset_s);
+
+-- 按来源文件整删重写(单文件替换)的删除路径索引
+CREATE INDEX idx_respiratory_event_file ON respiratory_event (file_id);
+
+CREATE INDEX idx_trend_sample_file ON trend_sample (file_id);
 
 -- 未识别标签入库留存,doctor 命令集中报告;signal_index 只用于信号标签,
 -- 事件文本记 -1(NULL 在 SQLite 唯一约束里互不相等,故用 -1 占位)

@@ -1,10 +1,12 @@
 package com.chuckiefan.somnipap.store.biz.factory
 
 import com.chuckiefan.somnipap.core.inventory.UnknownLabel
+import com.chuckiefan.somnipap.core.query.SessionListItem
 import com.chuckiefan.somnipap.core.summary.SessionSummary
 import com.chuckiefan.somnipap.core.summary.SummaryMetric
 import com.chuckiefan.somnipap.core.summary.TherapySettings
 import com.chuckiefan.somnipap.store.biz.JsonText
+import com.chuckiefan.somnipap.store.biz.domain.SessionDomain
 import com.chuckiefan.somnipap.store.biz.domain.SettingDomain
 import com.chuckiefan.somnipap.store.biz.domain.SummaryDomain
 import com.chuckiefan.somnipap.store.biz.domain.UnknownLabelDomain
@@ -70,6 +72,15 @@ object DomainFactory {
             firstSeenAt = source.seenAt,
         )
     }
+
+    /** 夜列表行:时长取戴面罩时长,缺汇总时回退夜行值 */
+    fun sessionListItem(session: SessionDomain, summary: SummaryDomain?): SessionListItem = SessionListItem(
+        sessionDate = session.sessionDate,
+        durationMinutes = summary?.maskOnMinutes ?: session.durationMinutes,
+        ahi = summary?.ahi,
+        leak95p = summary?.leak95p,
+        pressureMedian = summary?.pressureMedian,
+    )
 
     /** 汇总行转 core 模型(查询侧反向转换);null 原样返回 */
     fun sessionSummary(domain: SummaryDomain?): SessionSummary? {

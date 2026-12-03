@@ -11,6 +11,8 @@ data class SessionFilePlanBo(
     val keptFiles: List<SourceFileDomain>,
     /** 卡上已消失的登记文件数(保留期滚出;库内数据留存) */
     val agedOutCount: Int,
+    /** 本轮从其他治疗夜搬来的文件的原归属夜(其分钟聚合需要重建) */
+    val movedFromSessions: List<Long> = emptyList(),
 )
 
 /** 单个待写入文件:existingId 非空时替换该文件的数据贡献 */

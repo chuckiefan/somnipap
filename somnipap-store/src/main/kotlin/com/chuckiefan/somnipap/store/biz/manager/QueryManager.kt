@@ -14,6 +14,7 @@ import com.chuckiefan.somnipap.core.summary.SummaryMetric
 import com.chuckiefan.somnipap.core.trend.TrendChannel
 import com.chuckiefan.somnipap.store.biz.action.DeviceOverviewAction
 import com.chuckiefan.somnipap.store.biz.action.EventListAction
+import com.chuckiefan.somnipap.store.biz.action.LatestDeviceAction
 import com.chuckiefan.somnipap.store.biz.action.ListSessionsAction
 import com.chuckiefan.somnipap.store.biz.action.PeriodStatsAction
 import com.chuckiefan.somnipap.store.biz.action.SessionDetailAction
@@ -26,7 +27,6 @@ import com.chuckiefan.somnipap.store.biz.param.EventQueryParam
 import com.chuckiefan.somnipap.store.biz.param.PeriodQueryParam
 import com.chuckiefan.somnipap.store.biz.param.SessionRangeParam
 import com.chuckiefan.somnipap.store.biz.param.TrendQueryParam
-import com.chuckiefan.somnipap.store.biz.service.DeviceService
 import com.chuckiefan.somnipap.store.biz.wrapper.DatabaseWrapper
 import java.sql.Connection
 import java.sql.SQLException
@@ -38,7 +38,7 @@ import java.time.LocalDate
  */
 class QueryManager(private val database: DatabaseWrapper) : SessionQuery {
     override fun listSessions(from: LocalDate?, to: LocalDate?, limit: Int): List<SessionListItem> =
-        read { conn -> ListSessionsAction().list(conn, SessionRangeParam(latestDeviceId(conn), from, to, limit)) }
+        read { conn -> ListSessionsAction().list(conn, SessionRangeParam(latestDeviceId(conn), from, to, limit.coerceAtLeast(MIN_LIMIT))) }
 
     override fun sessionDetail(date: LocalDate): SessionDetail? = read { conn -> SessionDetailAction().detail(conn, date) }
 
@@ -46,7 +46,7 @@ class QueryManager(private val database: DatabaseWrapper) : SessionQuery {
         read { conn -> TrendSeriesAction().series(conn, TrendQueryParam(date, channels, intervalMinutes)) }
 
     override fun events(date: LocalDate, type: RespiratoryEventType?, limit: Int): EventPage =
-        read { conn -> EventListAction().page(conn, EventQueryParam(date, type, limit)) }
+        read { conn -> EventListAction().page(conn, EventQueryParam(date, type, limit.coerceAtLeast(MIN_LIMIT))) }
 
     override fun periodStatistics(from: LocalDate, to: LocalDate, metrics: Collection<SummaryMetric>): PeriodStatistics =
         read { conn -> PeriodStatsAction().statistics(conn, PeriodQueryParam(from, to, metrics)) }
@@ -71,13 +71,13 @@ class QueryManager(private val database: DatabaseWrapper) : SessionQuery {
     }
 
     /* 最新设备的 id(无设备时查询返回空,由各 action 兜住) */
-    private fun latestDeviceId(conn: Connection): Long {
-        val device = DeviceService().findLatest(conn)
-        return device?.id ?: NO_DEVICE
-    }
+    private fun latestDeviceId(conn: Connection): Long = LatestDeviceAction().latest(conn)?.id ?: NO_DEVICE
 
     private companion object {
         /* 无设备时的占位:查询结果必然为空表 */
         const val NO_DEVICE = -1L
+
+        /* 外部入参的条数下限:负数会绕过截断(SQLite 负 LIMIT 等于不限制) */
+        const val MIN_LIMIT = 0
     }
 }

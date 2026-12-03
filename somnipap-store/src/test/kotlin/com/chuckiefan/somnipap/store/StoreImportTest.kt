@@ -1,15 +1,31 @@
 package com.chuckiefan.somnipap.store
 
+import com.chuckiefan.somnipap.core.device.DeviceInfo
+import com.chuckiefan.somnipap.core.event.RespiratoryEvent
+import com.chuckiefan.somnipap.core.event.RespiratoryEventType
+import com.chuckiefan.somnipap.core.inventory.CardInventory
+import com.chuckiefan.somnipap.core.inventory.FileKind
+import com.chuckiefan.somnipap.core.inventory.ParsedFile
+import com.chuckiefan.somnipap.core.inventory.SessionInventory
+import com.chuckiefan.somnipap.core.inventory.TherapySession
+import com.chuckiefan.somnipap.core.trend.TrendChannel
+import com.chuckiefan.somnipap.core.trend.TrendSeries
 import com.chuckiefan.somnipap.store.api.sdk.SomniPapStore
 import com.chuckiefan.somnipap.store.biz.bo.ImportAction
+import com.chuckiefan.somnipap.store.biz.exceptions.StoreException
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
+import java.time.LocalDate
+import java.time.LocalDateTime
 
 /**
  * 导入管道的幂等行为:首次落全量、重复导入跳过零重复、单夜按文件粒度合并、
- * 卡上滚出的旧文件数据留存、force 重扫幂等,以及归档布局。
+ * 卡上滚出的旧文件数据留存、force 重扫幂等,以及归档布局;另覆盖走查修复的
+ * 事件归属、夜起点变化、文件换夜、路径消毒与条数钳制。
  */
 class StoreImportTest {
     @TempDir
@@ -120,6 +136,205 @@ class StoreImportTest {
         ).exists()
         assertThat(nightDir.resolve(StoreCardFixtures.fileName(StoreCardFixtures.evePath(StoreCardFixtures.firstNight())))).exists()
     }
+
+    @Test
+    fun `部分重写时留存标注文件窗口内的事件不重复`() {
+        val night = StoreCardFixtures.firstNight()
+        writeCardFile("STR.edf", "STR")
+        writeCardFile(StoreCardFixtures.pldPath(night), "PLD")
+        writeCardFile(evePath(night, 21, 30), "EVE-1")
+        writeCardFile(evePath(night, 23, 0), "EVE-2")
+        val store = SomniPapStore(dbPath, archiveDir)
+        store.import(cardRoot, twoEveInventory(night, eve2Events = 1))
+
+        // 第二轮只改 EVE-2(多一条事件),EVE-1 内容未变被保留
+        writeCardFile(evePath(night, 23, 0), "EVE-2-changed")
+        store.import(cardRoot, twoEveInventory(night, eve2Events = 2))
+
+        // 留存窗口(21:30 锚点)的事件不得被错挂到重写的 EVE-2 上再次插入
+        assertThat(scalarLong("SELECT COUNT(*) FROM respiratory_event")).isEqualTo(3L)
+        assertThat(
+            scalarLong("SELECT COUNT(*) FROM (SELECT DISTINCT session_id, file_id, offset_s, type FROM respiratory_event)"),
+        ).isEqualTo(3L)
+    }
+
+    @Test
+    fun `夜起点前移后全夜按新基准重写`() {
+        StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
+        val store = SomniPapStore(dbPath, archiveDir)
+        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1))
+
+        // 补入更早开始的 PLD(21:00),夜起点从 21:30 前移到 21:00
+        val night = StoreCardFixtures.firstNight()
+        val earlyPath = earlyPldPath(night)
+        writeCardFile(earlyPath, "PLD-early")
+        val options = StoreCardFixtures.InventoryOptions()
+        val inventory = StoreCardFixtures.inventoryOf(nights = 1, options)
+        val base = inventory.sessions[0]
+        val early = ParsedFile(earlyPath, FileKind.PLD, night.atTime(21, 0, 0), 6, false)
+        store.import(
+            cardRoot,
+            inventory.copy(sessions = listOf(base.copy(files = base.files + early, trends = base.trends + earlyTrends(night)))),
+        )
+
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isEqualTo(12L)
+        // 21:00 基准:新文件样本从 0 秒起,旧文件样本整体后移 1800 秒
+        assertThat(scalarLong("SELECT MIN(offset_s) FROM trend_sample")).isEqualTo(0L)
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample WHERE offset_s < 1800")).isEqualTo(6L)
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample WHERE offset_s >= 1800")).isEqualTo(6L)
+        // 事件偏移同步按新基准:22:30:05 的事件 = 5405 秒
+        assertThat(scalarLong("SELECT DISTINCT offset_s FROM respiratory_event WHERE type = 'OBSTRUCTIVE_APNEA'")).isEqualTo(5405L)
+    }
+
+    @Test
+    fun `呼吸事件唯一约束挡下重复插入`() {
+        StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
+        val store = SomniPapStore(dbPath, archiveDir)
+        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1))
+
+        assertThatThrownBy {
+            java.sql.DriverManager.getConnection("jdbc:sqlite:${dbPath.toAbsolutePath()}").use { connection ->
+                connection
+                    .createStatement()
+                    .use { statement ->
+                        statement.executeUpdate(
+                            "INSERT INTO respiratory_event (session_id, file_id, offset_s, duration_s, type) " +
+                                "SELECT session_id, file_id, offset_s, duration_s, type FROM respiratory_event LIMIT 1",
+                        )
+                    }
+            }
+        }.isInstanceOf(java.sql.SQLException::class.java)
+    }
+
+    @Test
+    fun `文件换夜归属时登记行搬移且原夜聚合重建`() {
+        StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
+        val store = SomniPapStore(dbPath, archiveDir)
+        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1))
+
+        // 同一文件路径改归次日夜(正午切分边界变化的模拟)
+        val inventory = StoreCardFixtures.inventoryOf(nights = 1)
+        val base = inventory.sessions[0]
+        val moved =
+            base.copy(session = TherapySession(StoreCardFixtures.firstNight().plusDays(1)), unknownLabels = emptyList())
+        store.import(cardRoot, inventory.copy(sessions = listOf(moved)))
+
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample WHERE session_id = (SELECT id FROM session ORDER BY id LIMIT 1)"))
+            .isEqualTo(0L)
+        assertThat(
+            scalarLong("SELECT COUNT(*) FROM trend_sample WHERE session_id = (SELECT id FROM session ORDER BY id DESC LIMIT 1)"),
+        ).isEqualTo(6L)
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_minute WHERE session_id = (SELECT id FROM session ORDER BY id LIMIT 1)"))
+            .isEqualTo(0L)
+        assertThat(
+            scalarLong("SELECT COUNT(*) FROM source_file WHERE session_id = (SELECT id FROM session ORDER BY id DESC LIMIT 1)"),
+        ).isEqualTo(2L)
+    }
+
+    @Test
+    fun `序列号与越界路径拒绝导入`() {
+        val store = SomniPapStore(dbPath, archiveDir)
+
+        // 序列号会进入归档目录名,白名单外的拒绝
+        assertThatThrownBy {
+            store.import(cardRoot, CardInventory(DeviceInfo("../evil", "ResMed"), emptyList(), emptyList()))
+        }.isInstanceOf(StoreException::class.java)
+
+        // 相对路径不得越出卡根目录
+        assertThatThrownBy {
+            store.import(cardRoot, singleFileInventory("../outside.edf"))
+        }.isInstanceOf(StoreException::class.java)
+
+        // 绝对路径拒绝
+        assertThatThrownBy {
+            store.import(cardRoot, singleFileInventory("/etc/passwd"))
+        }.isInstanceOf(StoreException::class.java)
+    }
+
+    @Test
+    fun `负数条数钳制为零不放大也不崩溃`() {
+        StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
+        val store = SomniPapStore(dbPath, archiveDir)
+        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1))
+        val query = store.query()
+
+        assertThat(query.listSessions(null, null, -1)).isEmpty()
+        val page = query.events(StoreCardFixtures.firstNight(), null, -1)
+        assertThat(page.total).isEqualTo(2)
+        assertThat(page.events).isEmpty()
+        assertThat(page.truncated).isTrue()
+    }
+
+    /* 两个 EVE 标注文件的单夜清单:第一段一条事件,第二段按 eve2Events 条 */
+    private fun twoEveInventory(night: LocalDate, eve2Events: Int): CardInventory {
+        val start = night.atTime(21, 30, 5)
+        val secondStart = night.atTime(23, 0, 5)
+        val events =
+            ArrayList<RespiratoryEvent>()
+        events += RespiratoryEvent(RespiratoryEventType.OBSTRUCTIVE_APNEA, night.atTime(22, 30, 5), 15.0)
+        repeat(eve2Events) { index ->
+            events += RespiratoryEvent(RespiratoryEventType.HYPOPNEA, secondStart.plusMinutes(30L + index), 10.0)
+        }
+        val files =
+            listOf(
+                ParsedFile(StoreCardFixtures.pldPath(night), FileKind.PLD, start, 6, true),
+                ParsedFile(evePath(night, 21, 30), FileKind.EVE, start, 1, true),
+                ParsedFile(evePath(night, 23, 0), FileKind.EVE, secondStart, eve2Events, true),
+            )
+        val session =
+            SessionInventory(
+                session = TherapySession(night),
+                files = files,
+                summary = null,
+                settings = null,
+                trends = listOf(TrendSeries(TrendChannel.LEAK, start, 2.0, (0 until 6).map { 10.0 + it })),
+                events = events,
+                unknownLabels = emptyList(),
+            )
+        return CardInventory(DeviceInfo(StoreCardFixtures.SERIAL, "ResMed"), listOf(session), emptyList())
+    }
+
+    /* 单文件单夜清单(路径消毒负例用,文件内容不会被读取) */
+    private fun singleFileInventory(path: String): CardInventory {
+        val session =
+            SessionInventory(
+                session = TherapySession(StoreCardFixtures.firstNight()),
+                files = listOf(ParsedFile(path, FileKind.PLD, StoreCardFixtures.firstNight().atTime(21, 30, 5), 6, false)),
+                summary = null,
+                settings = null,
+                trends = emptyList(),
+                events = emptyList(),
+                unknownLabels = emptyList(),
+            )
+        return CardInventory(DeviceInfo(StoreCardFixtures.SERIAL, "ResMed"), listOf(session), emptyList())
+    }
+
+    /* 卡上相对路径:第二段 EVE(时/分可调) */
+    private fun evePath(date: LocalDate, hour: Int, minute: Int): String =
+        "DATALOG/${date.toPlainDateDir()}/${date}_$hour${"%02d".format(minute)}05_EVE.edf"
+
+    /* 卡上相对路径:更早开始的 PLD(21:00) */
+    private fun earlyPldPath(date: LocalDate): String = "DATALOG/${date.toPlainDateDir()}/${date}_210005_PLD.edf"
+
+    /* 更早 PLD 的趋势序列 */
+    private fun earlyTrends(date: LocalDate): TrendSeries = TrendSeries(
+        TrendChannel.LEAK,
+        date.atTime(21, 0, 0),
+        2.0,
+        (0 until 6).map {
+            20.0 +
+                it
+        },
+    )
+
+    /* 卡上写单文件(自动建目录) */
+    private fun writeCardFile(relativePath: String, content: String) {
+        val path = cardRoot.resolve(relativePath)
+        Files.createDirectories(path.toAbsolutePath().parent)
+        Files.write(path, content.toByteArray())
+    }
+
+    private fun LocalDate.toPlainDateDir(): String = toString().replace("-", "")
 
     /* 标量查询:SQLite 对小整数返回 Integer,统一按 Number 转 Long */
     private fun scalarLong(sql: String): Long = (scalar(sql) as Number).toLong()

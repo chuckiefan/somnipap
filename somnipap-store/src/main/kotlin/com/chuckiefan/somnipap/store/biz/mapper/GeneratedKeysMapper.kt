@@ -5,7 +5,7 @@ import java.sql.PreparedStatement
 import java.sql.SQLException
 
 /** insert 后读取自增主键的小工具(mapper 层共用) */
-object GeneratedKeys {
+object GeneratedKeysMapper {
     /** 读取刚执行完的 INSERT 的自增主键 */
     fun longOf(statement: PreparedStatement, table: String): Long = try {
         statement.generatedKeys.use { keys ->

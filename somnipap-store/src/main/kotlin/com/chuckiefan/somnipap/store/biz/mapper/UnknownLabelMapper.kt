@@ -66,7 +66,7 @@ class UnknownLabelMapper {
         }
     }
 
-    /** 批量插入(rows 已带夜与来源信息;重复由唯一约束挡下后按行替换) */
+    /** 批量插入(rows 已带夜与来源信息;批内重复靠唯一约束静默跳过,替换由 deleteBySource 先行保证) */
     fun insertBatch(conn: Connection, rows: List<UnknownLabelDomain>) {
         if (rows.isEmpty()) {
             return

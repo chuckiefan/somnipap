@@ -100,7 +100,7 @@ class SessionMapper {
                 statement.setString(2, domain.sessionDate.toString())
                 bindCore(statement, 3, coreOf(domain))
                 statement.executeUpdate()
-                return GeneratedKeys.longOf(statement, "session")
+                return GeneratedKeysMapper.longOf(statement, "session")
             }
         } catch (e: SQLException) {
             throw translateSql("session 写入", e)

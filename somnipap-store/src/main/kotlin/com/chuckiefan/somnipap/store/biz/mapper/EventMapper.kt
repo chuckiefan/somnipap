@@ -5,6 +5,7 @@ import com.chuckiefan.somnipap.store.biz.domain.EventDomain
 import com.chuckiefan.somnipap.store.biz.getDoubleOrNull
 import com.chuckiefan.somnipap.store.biz.getStringOrNull
 import com.chuckiefan.somnipap.store.biz.param.EventBatchParam
+import com.chuckiefan.somnipap.store.biz.param.EventListParam
 import com.chuckiefan.somnipap.store.biz.setDoubleOrNull
 import com.chuckiefan.somnipap.store.biz.setStringOrNull
 import com.chuckiefan.somnipap.store.biz.translateSql
@@ -27,19 +28,22 @@ class EventMapper {
         }
     }
 
-    /** 按夜列出事件(类型过滤可省,偏移升序) */
-    fun listBySession(conn: Connection, sessionId: Long, type: RespiratoryEventType?): List<EventDomain> {
+    /** 按夜列出事件(类型过滤可省,偏移升序,SQL 端 LIMIT 截断) */
+    fun listBySession(conn: Connection, param: EventListParam): List<EventDomain> {
         val sql =
-            if (type == null) {
-                "SELECT $COLUMNS FROM respiratory_event WHERE session_id = ? ORDER BY offset_s"
+            if (param.type == null) {
+                "SELECT $COLUMNS FROM respiratory_event WHERE session_id = ? ORDER BY offset_s LIMIT ?"
             } else {
-                "SELECT $COLUMNS FROM respiratory_event WHERE session_id = ? AND type = ? ORDER BY offset_s"
+                "SELECT $COLUMNS FROM respiratory_event WHERE session_id = ? AND type = ? ORDER BY offset_s LIMIT ?"
             }
         try {
             conn.prepareStatement(sql).use { statement ->
-                statement.setLong(1, sessionId)
-                if (type != null) {
-                    statement.setString(2, type.name)
+                statement.setLong(1, param.sessionId)
+                if (param.type != null) {
+                    statement.setString(2, param.type.name)
+                    statement.setInt(3, param.limit)
+                } else {
+                    statement.setInt(2, param.limit)
                 }
                 statement.executeQuery().use { rs ->
                     val rows = ArrayList<EventDomain>()

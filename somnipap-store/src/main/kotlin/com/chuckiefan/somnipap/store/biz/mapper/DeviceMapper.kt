@@ -40,7 +40,7 @@ class DeviceMapper {
                 statement.setDateTime(5, domain.firstSeenAt)
                 statement.setDateTimeOrNull(6, domain.lastImportAt)
                 statement.executeUpdate()
-                return GeneratedKeys.longOf(statement, "device")
+                return GeneratedKeysMapper.longOf(statement, "device")
             }
         } catch (e: SQLException) {
             throw translateSql("device 写入", e)

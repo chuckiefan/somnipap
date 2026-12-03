@@ -5,20 +5,28 @@ import com.chuckiefan.somnipap.store.biz.bo.MinuteAggregateBo
 import com.chuckiefan.somnipap.store.biz.domain.TrendMinuteDomain
 import com.chuckiefan.somnipap.store.biz.domain.TrendSampleDomain
 import com.chuckiefan.somnipap.store.biz.domain.TrendTripletDomain
-import com.chuckiefan.somnipap.store.biz.param.MinuteRegenParam
+import com.chuckiefan.somnipap.store.biz.service.TrendMinuteService
+import com.chuckiefan.somnipap.store.biz.service.TrendSampleService
+import java.sql.Connection
 
 /**
  * 分钟预聚合:把该夜全部 2 秒真相行按分钟归并出 min/mean/max 三元组。
- * 分钟表是查询服务层,导入时整夜重建;跨文件重叠的样本合并进同一分钟。
+ * 分钟表是查询服务层,导入与文件搬夜后整夜重建;跨文件重叠的样本合并进同一分钟。
  */
 class AggregateMinuteAction {
-    /** 由真相行重建该夜的分钟行(按分钟序号升序) */
-    fun regenerate(param: MinuteRegenParam): List<TrendMinuteDomain> {
+    /** 整夜重建:读真相表 → 归并分钟 → 分钟表整夜替换 */
+    fun rebuild(conn: Connection, sessionId: Long) {
+        val samples = TrendSampleService().findBySession(conn, sessionId)
+        TrendMinuteService().replaceSession(conn, sessionId, minuteRows(sessionId, samples))
+    }
+
+    /* 真相行归并为分钟行(按分钟序号升序) */
+    private fun minuteRows(sessionId: Long, samples: List<TrendSampleDomain>): List<TrendMinuteDomain> {
         val grouped = LinkedHashMap<Long, MutableMap<TrendChannel, MutableList<Double>>>()
-        param.samples.forEach { sample -> collect(grouped, sample) }
+        samples.forEach { sample -> collect(grouped, sample) }
         return grouped.entries
             .sortedBy { it.key }
-            .map { (minute, channels) -> rowOf(param.sessionId, minute, channels) }
+            .map { (minute, channels) -> rowOf(sessionId, minute, channels) }
     }
 
     /* 单行样本按分钟收集各通道值 */

@@ -4,6 +4,7 @@ import com.chuckiefan.somnipap.core.event.RespiratoryEventType
 import com.chuckiefan.somnipap.store.biz.domain.EventDomain
 import com.chuckiefan.somnipap.store.biz.mapper.EventMapper
 import com.chuckiefan.somnipap.store.biz.param.EventBatchParam
+import com.chuckiefan.somnipap.store.biz.param.EventListParam
 import java.sql.Connection
 
 /** respiratory_event 表服务:单表读写,只被 action 调用 */
@@ -15,9 +16,8 @@ class EventService {
         mapper.deleteByFile(conn, fileId)
     }
 
-    /** 按夜列出事件 */
-    fun listBySession(conn: Connection, sessionId: Long, type: RespiratoryEventType?): List<EventDomain> =
-        mapper.listBySession(conn, sessionId, type)
+    /** 按夜列出事件(SQL 端 LIMIT 截断) */
+    fun listBySession(conn: Connection, param: EventListParam): List<EventDomain> = mapper.listBySession(conn, param)
 
     /** 按夜计数 */
     fun countBySession(conn: Connection, sessionId: Long, type: RespiratoryEventType?): Long = mapper.countBySession(conn, sessionId, type)

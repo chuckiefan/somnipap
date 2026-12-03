@@ -20,14 +20,12 @@ import com.chuckiefan.somnipap.store.biz.label.TrendColumnCatalog
 import com.chuckiefan.somnipap.store.biz.param.EventBatchParam
 import com.chuckiefan.somnipap.store.biz.param.ImportSessionTargetParam
 import com.chuckiefan.somnipap.store.biz.param.LabelSourceParam
-import com.chuckiefan.somnipap.store.biz.param.MinuteRegenParam
 import com.chuckiefan.somnipap.store.biz.param.SessionCoreParam
 import com.chuckiefan.somnipap.store.biz.service.EventService
 import com.chuckiefan.somnipap.store.biz.service.SessionService
 import com.chuckiefan.somnipap.store.biz.service.SettingService
 import com.chuckiefan.somnipap.store.biz.service.SourceFileService
 import com.chuckiefan.somnipap.store.biz.service.SummaryService
-import com.chuckiefan.somnipap.store.biz.service.TrendMinuteService
 import com.chuckiefan.somnipap.store.biz.service.TrendSampleService
 import com.chuckiefan.somnipap.store.biz.service.UnknownLabelService
 import com.chuckiefan.somnipap.store.biz.wrapper.ArchiveWriterWrapper
@@ -41,8 +39,9 @@ import java.util.TreeMap
  * 单夜幂等导入:按文件粒度合并,卡上保留期滚出的旧文件数据原样留存。
  *
  * 合并规则:DATALOG 文件哈希未变的只保留;新文件与内容变化的文件重写其数据
- * 贡献(趋势与事件按来源 file_id 精确删除重写);源哈希整体一致时跳过该夜。
- * 全部数据行的偏移以夜起点为基准,分钟聚合整夜重建。
+ * 贡献(趋势与事件按来源 file_id 精确删除重写);源哈希整体一致时跳过该夜;
+ * 夜起点变化或文件换了归属夜时按重写处理,保证偏移基准一致。
+ * 全部数据行的偏移以夜起点为基准;分钟聚合由 ImportManager 在夜写入后整夜重建。
  */
 class ImportSessionAction {
     /** 导入单夜,返回该夜结果 */
@@ -55,22 +54,20 @@ class ImportSessionAction {
         }
         val ctx = prepareContext(conn, target, existing)
         writeChildren(conn, ctx)
-        regenerateMinutes(conn, ctx)
         return outcomeOf(conn, ctx)
     }
 
     /* 源哈希未变:不写任何数据,只回报统计 */
     private fun skippedOutcome(conn: Connection, target: ImportSessionTargetParam, existing: SessionDomain): SessionOutcomeBo {
-        val ctx =
-            ImportContextBo(
-                target = target,
-                plan = SessionFilePlanBo(emptyList(), emptyList(), 0),
-                startAt = existing.startAt,
-                endAt = existing.endAt,
-                sessionId = requireNotNull(existing.id) { "既有夜缺少主键: ${existing.sessionDate}" },
-                action = ImportAction.SKIPPED,
-            )
-        return outcomeOf(conn, ctx)
+        val sessionId = requireNotNull(existing.id) { "既有夜缺少主键: ${existing.sessionDate}" }
+        return SessionOutcomeBo(
+            sessionDate = existing.sessionDate,
+            action = ImportAction.SKIPPED,
+            sessionId = sessionId,
+            sampleRows = TrendSampleService().countBySession(conn, sessionId),
+            eventRows = EventService().countBySession(conn, sessionId, null),
+            fileCount = target.sessionInventory.files.count { it.kind != FileKind.STR },
+        )
     }
 
     /* 装配导入上下文:文件计划、时间跨度与夜行落库 */
@@ -84,23 +81,32 @@ class ImportSessionAction {
         return ImportContextBo(target, plan, startAt, endAt, sessionId, action)
     }
 
-    /* 文件粒度的合并计划 */
+    /* 文件粒度的合并计划;按(设备, 路径)全局查登记行,处理换夜归属 */
     private fun planFiles(conn: Connection, target: ImportSessionTargetParam, existing: SessionDomain?): SessionFilePlanBo {
         val incoming = target.sessionInventory.files.filter { it.kind != FileKind.STR }
         val dbFiles = registeredFiles(conn, existing)
-        val dbByPath = dbFiles.associateBy { it.relativePath }
         val writeTargets = ArrayList<FileWriteTargetBo>()
         val kept = ArrayList<SourceFileDomain>()
+        val movedFrom = ArrayList<Long>()
+        /* 夜起点变化时留存行的偏移基准失效,该夜全部文件按重写处理 */
+        val basisChanged = existing != null && existing.startAt != incomingStart(incoming)
         incoming.forEach { file ->
-            val row = dbByPath[file.path]
-            if (row != null && row.contentHash == target.fileHashes[file.path]) {
-                kept += row
-            } else {
-                writeTargets += FileWriteTargetBo(file, row?.id)
+            val row = SourceFileService().findByPath(conn, target.deviceId, file.path)
+            when {
+                row == null -> writeTargets += FileWriteTargetBo(file, null)
+
+                row.sessionId != existing?.id -> {
+                    writeTargets += FileWriteTargetBo(file, requireNotNull(row.id) { "登记行缺少主键: ${file.path}" })
+                    movedFrom += requireNotNull(row.sessionId) { "登记行缺少归属夜: ${file.path}" }
+                }
+
+                !basisChanged && row.contentHash == target.fileHashes[file.path] -> kept += row
+
+                else -> writeTargets += FileWriteTargetBo(file, requireNotNull(row.id) { "登记行缺少主键: ${file.path}" })
             }
         }
         val agedOut = dbFiles.count { db -> incoming.none { it.path == db.relativePath } }
-        return SessionFilePlanBo(writeTargets, kept, agedOut)
+        return SessionFilePlanBo(writeTargets, kept, agedOut, movedFrom.distinct())
     }
 
     /* 既有夜的已登记文件(新夜为空表) */
@@ -109,6 +115,9 @@ class ImportSessionAction {
     } else {
         SourceFileService().findBySession(conn, requireNotNull(existing.id) { "既有夜缺少主键" })
     }
+
+    /* 本轮入卡文件开始时刻的最早值(夜起点的候选基准) */
+    private fun incomingStart(incoming: List<ParsedFile>): LocalDateTime? = incoming.mapNotNull { it.startedAt }.minOrNull()
 
     /* 夜起点:计划内新文件与留存文件开始时刻的最早值 */
     private fun sessionStart(plan: SessionFilePlanBo): LocalDateTime? {
@@ -238,7 +247,7 @@ class ImportSessionAction {
 
     /* 标注文件的事件落库:事件按标注文件窗口归属 */
     private fun writeEvents(conn: Connection, ctx: ImportContextBo, written: WrittenFile) {
-        val attributed = ctx.target.sessionInventory.events.filter { attributedFile(ctx, it) == written.file }
+        val attributed = ctx.target.sessionInventory.events.filter { attributionPath(ctx, it) == written.file.path }
         val rows =
             attributed.map { event ->
                 EventDomain(
@@ -275,20 +284,15 @@ class ImportSessionAction {
         service.insertBatch(conn, DomainFactory.labelDomains(source, labels))
     }
 
-    /* 分钟聚合整夜重建(查询服务层) */
-    private fun regenerateMinutes(conn: Connection, ctx: ImportContextBo) {
-        val samples = TrendSampleService().findBySession(conn, ctx.sessionId)
-        val rows = AggregateMinuteAction().regenerate(MinuteRegenParam(ctx.sessionId, samples))
-        TrendMinuteService().replaceSession(conn, ctx.sessionId, rows)
-    }
-
-    /* 导入结果:动作与该夜行数统计 */
+    /* 导入结果:动作与该夜行数统计(分钟聚合由 ImportManager 统一重建) */
     private fun outcomeOf(conn: Connection, ctx: ImportContextBo): SessionOutcomeBo = SessionOutcomeBo(
         sessionDate = ctx.target.sessionInventory.session.sessionDate,
         action = ctx.action,
+        sessionId = ctx.sessionId,
         sampleRows = TrendSampleService().countBySession(conn, ctx.sessionId),
         eventRows = EventService().countBySession(conn, ctx.sessionId, null),
         fileCount = ctx.target.sessionInventory.files.count { it.kind != FileKind.STR },
+        movedFromSessions = ctx.plan.movedFromSessions,
     )
 
     /* 单文件的样本行:同起始时刻的通道序列按偏移合并成行 */
@@ -332,17 +336,28 @@ class ImportSessionAction {
         maskPressure = channels[TrendChannel.MASK_PRESSURE],
     )
 
-    /* 事件归属的标注文件:开始时刻不晚于事件时刻的最近标注文件;缺失时回退首个 */
-    private fun attributedFile(ctx: ImportContextBo, event: RespiratoryEvent): ParsedFile? {
-        val annotations =
-            ctx.plan.writeTargets
-                .map { it.file }
-                .filter { it.kind == FileKind.EVE || it.kind == FileKind.CSL }
-                .sortedBy { it.startedAt }
-        if (annotations.isEmpty()) {
+    /* 事件归属的标注文件路径:开始时刻不晚于事件时刻的最近标注文件(含留存文件,避免留存窗口内事件被错挂到重写文件);
+     * 缺失锚点(事件早于全部标注文件)时回退最早的一个 */
+    private fun attributionPath(ctx: ImportContextBo, event: RespiratoryEvent): String? {
+        val candidates = annotationCandidates(ctx)
+        if (candidates.isEmpty()) {
             return null
         }
-        return annotations.lastOrNull { it.startedAt <= event.occurredAt } ?: annotations.first()
+        val anchored = candidates.lastOrNull { it.startedAt != null && !it.startedAt.isAfter(event.occurredAt) }
+        return (anchored ?: candidates.first()).path
+    }
+
+    /* 本轮该夜全部标注文件(重写 + 留存),按开始时刻升序 */
+    private fun annotationCandidates(ctx: ImportContextBo): List<AnnotationCandidate> {
+        val rewritten =
+            ctx.plan.writeTargets
+                .filter { it.file.kind == FileKind.EVE || it.file.kind == FileKind.CSL }
+                .map { AnnotationCandidate(it.file.startedAt, it.file.path) }
+        val kept =
+            ctx.plan.keptFiles
+                .filter { it.kind == FileKind.EVE || it.kind == FileKind.CSL }
+                .map { AnnotationCandidate(it.startedAt, it.relativePath) }
+        return (rewritten + kept).sortedWith(compareBy({ it.startedAt == null }, { it.startedAt }))
     }
 
     /* 事件的夜内偏移(秒) */
@@ -406,6 +421,9 @@ class ImportSessionAction {
 
     /* 已写入的文件与其登记主键 */
     private data class WrittenFile(val file: ParsedFile, val fileId: Long)
+
+    /* 事件归属候选:标注文件的时刻与路径 */
+    private data class AnnotationCandidate(val startedAt: LocalDateTime?, val path: String)
 
     private companion object {
         const val MILLIS_PER_SECOND = 1000.0

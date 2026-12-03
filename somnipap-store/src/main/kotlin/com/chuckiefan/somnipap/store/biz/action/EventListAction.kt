@@ -3,6 +3,7 @@ package com.chuckiefan.somnipap.store.biz.action
 import com.chuckiefan.somnipap.core.query.EventPage
 import com.chuckiefan.somnipap.core.query.EventRecord
 import com.chuckiefan.somnipap.store.biz.domain.EventDomain
+import com.chuckiefan.somnipap.store.biz.param.EventListParam
 import com.chuckiefan.somnipap.store.biz.param.EventQueryParam
 import com.chuckiefan.somnipap.store.biz.service.DeviceService
 import com.chuckiefan.somnipap.store.biz.service.EventService
@@ -20,8 +21,7 @@ class EventListAction {
         val events = EventService()
         val total = events.countBySession(conn, sessionId, param.type).toInt()
         val rows =
-            events.listBySession(conn, sessionId, param.type)
-                .take(param.limit)
+            events.listBySession(conn, EventListParam(sessionId, param.type, param.limit))
                 .map { domain -> recordOf(session.startAt, domain) }
         return EventPage(param.sessionDate, total, total > rows.size, rows)
     }

@@ -10,7 +10,12 @@ import java.nio.file.StandardCopyOption
  * 原始文件归档的写入封装:把卡上文件原样复制进本地归档目录。
  * 归档目录与数据库共同构成完整数据资产,数据库可随时从归档重建。
  */
-class ArchiveWriterWrapper(private val cardRoot: Path, private val archiveRoot: Path) {
+class ArchiveWriterWrapper(cardRoot: Path, archiveRoot: Path) {
+    /* 根目录取绝对规范形态,使越界断言(startsWith)对 ../ 形态可靠 */
+    private val cardRoot = cardRoot.toAbsolutePath().normalize()
+
+    private val archiveRoot = archiveRoot.toAbsolutePath().normalize()
+
     /** 复制归档文件(带 CRC 伴生文件),返回归档后的数据文件字节数;归档已存在同大小时跳过 */
     fun copyWithCrc(sourceRelative: String, targetRelative: String, bytes: Long): Long {
         copyOne(sourceRelative, targetRelative, bytes)
@@ -23,8 +28,11 @@ class ArchiveWriterWrapper(private val cardRoot: Path, private val archiveRoot: 
 
     /* 单文件复制:目标已存在且同大小时视为已归档,跳过复制 */
     private fun copyOne(sourceRelative: String, targetRelative: String, expectedBytes: Long) {
-        val source = cardRoot.resolve(sourceRelative)
-        val target = archiveRoot.resolve(targetRelative)
+        val source = cardRoot.resolve(sourceRelative).normalize()
+        val target = archiveRoot.resolve(targetRelative).normalize()
+        if (!source.startsWith(cardRoot) || !target.startsWith(archiveRoot)) {
+            throw StoreException("归档路径越界,拒绝复制: $sourceRelative -> $targetRelative")
+        }
         try {
             if (expectedBytes > 0 && Files.isRegularFile(target) && Files.size(target) == expectedBytes) {
                 return

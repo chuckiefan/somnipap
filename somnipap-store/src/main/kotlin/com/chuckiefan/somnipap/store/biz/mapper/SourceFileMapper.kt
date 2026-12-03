@@ -98,30 +98,31 @@ class SourceFileMapper {
                 statement.setLong(12, domain.bytes)
                 statement.setDateTime(13, domain.importedAt)
                 statement.executeUpdate()
-                return GeneratedKeys.longOf(statement, "source_file")
+                return GeneratedKeysMapper.longOf(statement, "source_file")
             }
         } catch (e: SQLException) {
             throw translateSql("source_file 写入", e)
         }
     }
 
-    /** 按主键更新(内容哈希变化时重新登记) */
+    /** 按主键更新(内容哈希变化重新登记,或归属夜变化时搬移;归属夜一并更新) */
     fun update(conn: Connection, domain: SourceFileDomain) {
         val sql =
-            "UPDATE source_file SET content_hash = ?, started_at = ?, record_count = ?, sample_rate_hz = ?, channels = ?, " +
-                "crc_present = ?, archive_path = ?, bytes = ?, imported_at = ? WHERE id = ?"
+            "UPDATE source_file SET session_id = ?, content_hash = ?, started_at = ?, record_count = ?, sample_rate_hz = ?, " +
+                "channels = ?, crc_present = ?, archive_path = ?, bytes = ?, imported_at = ? WHERE id = ?"
         try {
             conn.prepareStatement(sql).use { statement ->
-                statement.setString(1, domain.contentHash)
-                statement.setDateTimeOrNull(2, domain.startedAt)
-                statement.setIntOrNull(3, domain.recordCount)
-                statement.setDoubleOrNull(4, domain.sampleRateHz)
-                statement.setStringOrNull(5, domain.channels)
-                statement.setBooleanAsInt(6, domain.crcPresent)
-                statement.setString(7, domain.archivePath)
-                statement.setLong(8, domain.bytes)
-                statement.setDateTime(9, domain.importedAt)
-                statement.setLong(10, requireNotNull(domain.id) { "update 需要非空 id" })
+                statement.setLongOrNull(1, domain.sessionId)
+                statement.setString(2, domain.contentHash)
+                statement.setDateTimeOrNull(3, domain.startedAt)
+                statement.setIntOrNull(4, domain.recordCount)
+                statement.setDoubleOrNull(5, domain.sampleRateHz)
+                statement.setStringOrNull(6, domain.channels)
+                statement.setBooleanAsInt(7, domain.crcPresent)
+                statement.setString(8, domain.archivePath)
+                statement.setLong(9, domain.bytes)
+                statement.setDateTime(10, domain.importedAt)
+                statement.setLong(11, requireNotNull(domain.id) { "update 需要非空 id" })
                 statement.executeUpdate()
             }
         } catch (e: SQLException) {
