@@ -135,6 +135,26 @@ class McpContractTest {
         assertThat(error["hint"]).toString().contains("OBSTRUCTIVE_APNEA")
     }
 
+    @Test
+    fun `提示模板清单包含睡眠报告`() {
+        val response = request(12, "prompts/list", "{}")
+        val result = resultOf(response)
+        val prompts = result["prompts"] as List<*>
+        val names = prompts.map { (it as Map<*, *>)["name"] }
+        assertThat(names).containsExactly("sleep-report")
+    }
+
+    @Test
+    fun `睡眠报告模板内嵌治疗日`() {
+        val response = request(13, "prompts/get", """{"name":"sleep-report","arguments":{"date":"2026-11-30"}}""")
+        val result = resultOf(response)
+        val messages = result["messages"] as List<*>
+        val message = messages[0] as Map<*, *>
+        assertThat(message["role"]).isEqualTo("user")
+        val content = message["content"] as Map<*, *>
+        assertThat(content["text"].toString()).contains("2026-11-30")
+    }
+
     /* 请求行拼装与响应解析 */
     private fun request(id: Int, method: String, params: String): String =
         client.request("""{"jsonrpc":"2.0","id":$id,"method":"$method","params":$params}""") ?: error("服务端关闭")

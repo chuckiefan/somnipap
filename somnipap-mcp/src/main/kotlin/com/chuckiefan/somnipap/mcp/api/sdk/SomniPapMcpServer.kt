@@ -7,6 +7,7 @@ import com.chuckiefan.somnipap.mcp.biz.action.PeriodStatisticsToolAction
 import com.chuckiefan.somnipap.mcp.biz.action.RespiratoryEventsToolAction
 import com.chuckiefan.somnipap.mcp.biz.action.SessionSummaryToolAction
 import com.chuckiefan.somnipap.mcp.biz.action.SessionTrendsToolAction
+import com.chuckiefan.somnipap.mcp.biz.action.SleepReportPromptAction
 import com.chuckiefan.somnipap.mcp.biz.action.TherapySettingsToolAction
 import com.chuckiefan.somnipap.mcp.biz.action.ToolAction
 import com.chuckiefan.somnipap.mcp.biz.catalog.ToolCatalog
@@ -35,11 +36,12 @@ class SomniPapMcpServer(private val query: SessionQuery) {
     fun start(transport: McpServerTransportProvider): McpSyncServer = McpServer
         .sync(transport)
         .serverInfo(SERVER_NAME, SERVER_VERSION)
-        .capabilities(McpSchema.ServerCapabilities.builder().tools(true).resources(false, false).build())
+        .capabilities(McpSchema.ServerCapabilities.builder().tools(true).resources(false, false).prompts(true).build())
         .instructions(INSTRUCTIONS)
         .tools(*toolSpecs())
         .resources(resourceSpec())
         .resourceTemplates(resourceTemplatesSpec())
+        .prompts(*promptSpecs())
         .build()
 
     /* 七个工具的规格:目录给名字与 schema,action 给实现 */
@@ -66,7 +68,7 @@ class SomniPapMcpServer(private val query: SessionQuery) {
     ): McpServerFeatures.SyncToolSpecification {
         val tool =
             McpSchema.Tool
-                .builder(name)
+                .builder(name, emptyMap())
                 .description(DESCRIPTIONS[name] ?: "")
                 .inputSchema(ToolCatalog.inputSchemas[name] ?: emptyMap())
                 .build()
@@ -83,6 +85,26 @@ class SomniPapMcpServer(private val query: SessionQuery) {
         McpResponseFactory.argumentError(e)
     } catch (e: Exception) {
         McpResponseFactory.internalError(e)
+    }
+
+    /* 提示模板:单夜睡眠报告 */
+    @Suppress("SpreadOperator")
+    private fun promptSpecs(): Array<McpServerFeatures.SyncPromptSpecification> {
+        val prompt =
+            McpSchema.Prompt
+                .builder(PROMPT_SLEEP_REPORT)
+                .description("生成单夜睡眠报告:按固定结构汇总 AHI、事件、漏气与压力")
+                .arguments(
+                    listOf(
+                        McpSchema.PromptArgument
+                            .builder("date")
+                            .description("治疗日 yyyy-MM-dd;省略则取最近一晚")
+                            .required(false)
+                            .build(),
+                    ),
+                ).build()
+        val action = SleepReportPromptAction()
+        return arrayOf(McpServerFeatures.SyncPromptSpecification(prompt) { _, request -> action.call(request) })
     }
 
     /* 资源:设备概况(静态) */
@@ -115,7 +137,8 @@ class SomniPapMcpServer(private val query: SessionQuery) {
     /* 工具结果转资源内容(JSON 文本) */
     private fun textResult(uri: String, result: McpSchema.CallToolResult): McpSchema.ReadResourceResult {
         val text = (result.content.first() as McpSchema.TextContent).text()
-        return McpSchema.ReadResourceResult(listOf(McpSchema.TextResourceContents(uri, "application/json", text)))
+        val contents = McpSchema.TextResourceContents.builder(uri, text).mimeType("application/json").build()
+        return McpSchema.ReadResourceResult.builder(listOf(contents)).build()
     }
 
     private companion object {
@@ -126,6 +149,8 @@ class SomniPapMcpServer(private val query: SessionQuery) {
         const val DEVICE_INFO_URI = "somnipap://device/info"
 
         const val SESSION_SUMMARY_TEMPLATE = "somnipap://sessions/{date}/summary"
+
+        const val PROMPT_SLEEP_REPORT = "sleep-report"
 
         const val INSTRUCTIONS: String =
             "夜息:睡眠呼吸机数据查询。治疗夜按正午切分(正午到次日正午);先用 list_sessions " +
