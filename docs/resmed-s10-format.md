@@ -8,7 +8,7 @@
 |---|---|---|
 | `STR.edf` | 每日汇总,全卡唯一 | 保留 **365 天** |
 | `Identification.tgt` | 设备标识(序列号、型号) | AirSense 11 起改用 `Identification.json` |
-| `STR.crc` / `Identification.crc` | 对应文件的 CRC 校验 | |
+| `Identification.crc` | 设备标识文件的 CRC 校验 | 实测卡上**没有 `STR.crc`** |
 | `Journal.dat` | 设备日志 | 结构待实测 |
 | `DATALOG/` | 按日期目录存放的分夜数据 | 见第 2 节 |
 | `SETTINGS/` | 设备设置目录 | 内容待实测 |
@@ -19,12 +19,45 @@
 
 | 类型 | 内容 | 采样精度 | 卡上保留 |
 |---|---|---|---|
-| STR | 每日汇总:AHI/AI/HI,漏气与压力的 50%/95% 分位与最大值,潮气量/分钟通气量统计,治疗模式与全部设置、EPR | 每天 1 条,按正午切分 | **365 天** |
-| PLD | 低分辨率趋势:漏气、潮气量、分钟通气量、呼吸率、IPAP/EPAP/治疗压力、鼾声指数、流量受限、面罩压力 | **2 秒** | **30 天** |
-| BRP | 高分辨率波形:流量 + 面罩压力 | **25 Hz** | **7 天** |
-| SAD | 血氧饱和度与脉率(需外接血氧仪) | 1 Hz | 待实测确认 |
-| EVE | 呼吸事件标注:阻塞型/中枢型呼吸暂停、低通气 | 逐事件 | — |
+| STR | 每日汇总:AHI/AI/HI,漏气与压力的 50%/95% 分位与最大值,潮气量/分钟通气量统计,治疗模式与全部设置、EPR | 每天 1 条,按正午切分 | 公开资料称 **365 天** |
+| PLD | 低分辨率趋势:漏气、潮气量、分钟通气量、呼吸率、IPAP/EPAP/治疗压力、鼾声指数、流量受限、面罩压力 | **2 秒** | 公开资料称 **30 天** |
+| BRP | 高分辨率波形:流量 + 面罩压力 | **25 Hz** | 公开资料称 **7 天** |
+| SAD | 血氧饱和度与脉率(需外接血氧仪) | 1 Hz | 与 PLD/BRP 相同的文件覆盖范围(实测) |
+| EVE | 呼吸事件标注:阻塞型/中枢型呼吸暂停、低通气、未分类呼吸暂停(`Apnea`) | 逐事件 | — |
 | CSL | 陈-施呼吸周期标注 | 逐周期 | — |
+
+> **保留期实测**:2026-12 对一台 AirSense 10 系列设备的自有卡普查发现,卡上约 347 个治疗日里,PLD、BRP、SAD 的文件覆盖了全部有数据的治疗夜,没有观察到公开资料所说的 7 天 / 30 天滚动清除,原因未查明。稳妥的做法仍然是定期读卡导入。
+
+**各文件的信号标签**(2026-12 自有卡头部实测,按文件内顺序):
+
+- **PLD**(记录时长 60 秒;前九个信号每记录 30 个样本):`MaskPress.2s`、`Press.2s`、`EprPress.2s`、`Leak.2s`、`RespRate.2s`、`TidVol.2s`、`MinVent.2s`、`Snore.2s`、`FlowLim.2s`,末位 `Crc16`(每记录 1 个样本)。
+- **BRP**(记录时长 60 秒):`Flow.40ms`、`Press.40ms`(各每记录 1500 个样本),末位 `Crc16`。
+- **SAD**(记录时长 60 秒):`Pulse.1s`、`SpO2.1s`(各每记录 60 个样本),末位 `Crc16`。
+- **EVE、CSL**(EDF+D,记录时长 0):信号只有标注通道 `EDF Annotations`(首位)与 `Crc16`。
+- **STR**(普通 EDF,记录时长 86400 秒,每天一条记录):80 个信号,按文件内顺序:
+
+  ```text
+   0 Date            1 MaskOn          2 MaskOff         3 MaskEvents      4 Duration
+   5 OnDuration      6 PatientHours    7 Mode            8 S.RampEnable    9 S.RampTime
+  10 S.C.StartPress 11 S.C.Press     12 S.EPR.ClinEnable 13 S.EPR.EPREnable 14 S.EPR.Level
+  15 S.EPR.EPRType 16 S.AS.Comfort   17 S.AS.StartPress 18 S.AS.MaxPress  19 S.AS.MinPress
+  20 S.SmartStart   21 S.PtAccess    22 S.ABFilter     23 S.Mask         24 S.Tube
+  25 S.ClimateControl 26 S.HumEnable 27 S.HumLevel     28 S.TempEnable    29 S.Temp
+  30 HeatedTube     31 Humidifier    32 BlowPress.95   33 BlowPress.5    34 Flow.95
+  35 Flow.5         36 BlowFlow.50   37 AmbHumidity.50 38 HumTemp.50     39 HTubeTemp.50
+  40 HTubePow.50    41 HumPow.50     42 SpO2.50        43 SpO2.95        44 SpO2.Max
+  45 SpO2Thresh     46 MaskPress.50  47 MaskPress.95   48 MaskPress.Max  49 TgtIPAP.50
+  50 TgtIPAP.95     51 TgtIPAP.Max   52 TgtEPAP.50     53 TgtEPAP.95     54 TgtEPAP.Max
+  55 Leak.50        56 Leak.95       57 Leak.70        58 Leak.Max       59 MinVent.50
+  60 MinVent.95     61 MinVent.Max   62 RespRate.50    63 RespRate.95    64 RespRate.Max
+  65 TidVol.50      66 TidVol.95     67 TidVol.Max     68 AHI            69 HI
+  70 AI             71 OAI           72 CAI            73 UAI            74 CSR
+  75 Fault.Device   76 Fault.Alarm   77 Fault.Humidifier 78 Fault.HeatedTube 79 Crc16
+  ```
+
+  STR 单位与量程要点:`MaskOn`、`MaskOff` 每记录 10 个样本;`Date` 是距 1970-01-01 的天数;压力类(`S.C.StartPress`、`S.C.Press`、`S.AS.*`)量程 4..20 ↔ 200..1000;指数类(`AHI`、`HI`、`AI`、`OAI`、`CAI`、`UAI`)量程 0..240 ↔ 0..2400;漏气统计量程 0..2 ↔ 0..100;潮气量统计量程 0..4 ↔ 0..200;`S.Temp`、`HumTemp.50`、`HTubeTemp.50` 的单位是 UTF-8 的 `°C`。
+
+**标注文本**(自有卡全卡普查):每条标注记录首条是时间基准标注(读取层按惯例不列为事件);事件文本只有四种——`Obstructive Apnea`、`Central Apnea`、`Hypopnea`、`Apnea`,外加每个文件一条 `Recording starts`。`Hypopnea` 的时长字段恒为 0,其余三种带正的时长。实测卡上 CSL 文件里只有 `Recording starts`(未记录到陈-施周期)。
 
 > 注意:S8 及更早机型的 `.lp/.dlf/.crs/.plt/.evt/.itu/.sdp/.slp` 专有格式与 S9/S10 无关;S9 起全线改用 EDF/EDF+,S10 延续。
 
@@ -34,9 +67,19 @@
 - EDF 头部:256 字节主头 + 每信号 256 字节的子头区。注意子头区**按字段优先**排布:先依次写所有信号的标签(每信号 16 字节),再写所有信号的换能器(80 字节)、单位(8 字节)、物理量程(8+8)、数字量程(8+8)、预滤波(80)、每记录采样数(8)、保留(32);数据为 16 位小端整数按记录交错组织;EDF+ 支持标注通道。
 - ResMed 的私有约定集中在语义层:
   - 录制标识字段内嵌设备序列号(`SRN=...`);
-  - 信号标签随设备界面语言本地化,中文设备的信号标签是中文;
-  - 存在同名双通道,需要消歧规则;
+  - 信号标签不随设备界面语言本地化:实测设备的界面是中文,信号标签仍然全是英文,全卡一致;
+  - 没有同名信号,无需消歧;压力类信号靠文件类型与标签区分(PLD 的 `Press.2s`、BRP 的 `Press.40ms`、STR 的 `TgtIPAP.*`);
   - 治疗日按**正午切分**(正午到次日正午为一天)。
+- 结构与语义事实(2026-12 自有卡实测):
+  - 文件头起始时刻比文件名时间戳晚 0 到 4 秒;归夜与目录归属按文件名时间戳。
+  - 录制字段形如 `Startdate <dd-MMM-yyyy> X X X SRN=<序列号>  MID=<数>  VID=<数>`(段间两个空格);患者字段形如 `X X X X <4 字符> <4 字符>`,后两段每个文件都不同。
+  - 卡根目录没有 `STR.crc`(其余文件都有同名 `.crc`)。
+  - 数字值 −1 表示"无":无使用的治疗日 STR 记录几乎全是 −1;`MaskOn`、`MaskOff` 的空闲槽位是 −1;SAD 里大量样本是 −1。PLD 里也有极少量越界样本,样本位置必须保留(删掉元素会使其后样本的偏移错位)。
+  - STR 的 `Date` 信号是距 1970-01-01 的天数,实测与记录日期逐条吻合,可用于定位记录所属治疗日。
+  - 统计后缀:`.50` 是中位数,`.95` 是 95 分位,`.70` 是 70 分位,三者都与 PLD 样本逐一核对过;`.Max` 与样本的直接最大值不吻合,设备另有算法。
+  - STR 统计与 PLD 信号的对应:`TgtIPAP.*` 对应 PLD 的 `Press.2s`,`MaskPress.*` 对应 `MaskPress.2s`,`TgtEPAP.50` 对应 `EprPress.2s`。
+  - 指标关系:`Duration` 等于当日各段戴面罩时长之和;`AI` 等于 `OAI + CAI + UAI`,`AHI` 等于 `AI + HI`;`Apnea` 标注的条数与 `UAI × 使用小时数`取整吻合,即未分类呼吸暂停。
+  - 原生单位(适配层负责换算):漏气 L/s,潮气量 L,流量受限 0 到 1,压力 cmH2O,通气 L/min,呼吸率次/分。
 
 ## 3.1 实现层要点(自研读取层,2026-12 按自有卡实测)
 
@@ -76,10 +119,16 @@
 2. OSCAR 官网(sleepfiles.com/OSCAR)与 GitLab 仓库文件类型清单:仅核对文件类型存在性,未引用代码与正文。
 3. 社区卡片目录资料(cpapdata.com/learn/resmed-sd-card-files)。
 4. 2026-11-30 项目立项调研(内部)。
+5. 2026-12 自有卡头部普查(一台 AirSense 10 系列设备,约 347 个治疗日、5393 个数据文件;只记录格式与标签,不含任何个人数据)。
 
 ## 6. 待实测确认项
 
-- [ ] SAD 文件的卡上保留期
-- [ ] `SETTINGS/` 目录的实际内容
-- [ ] `Journal.dat` 的结构
-- [ ] 中文设备(本机 AirSense 10)的全部信号标签清单,及与英文标签的映射
+- [ ] `Mode` 与 `S.EPR.EPRType` 两个代码的含义(实测卡上都是 1,待设备屏幕确认)
+- [ ] `.Max` 统计的算法
+- [ ] `.crc` 文件与 `Crc16` 信号的算法与覆盖范围
+- [ ] PLD 的 `Press`、`MaskPress`、`EprPress` 与设备屏幕上"治疗压力"的对应关系
+- [ ] `MaskEvents`、`OnDuration`、`PatientHours` 的含义;`MID`、`VID` 两个代码的含义
+- [ ] 公开资料所称保留期与实测不符的原因
+- [ ] `Journal.dat` 与 `SETTINGS/` 各文件的结构
+- [ ] 自动压力以外的模式下 `S.AS.MinPress`、`S.AS.MaxPress` 是否仍是生效的上下限;`S.EPR.EPREnable` 等于 1 是否即启用
+- [ ] 其他模式、其他型号、其他固件的 STR 标签集是否相同
