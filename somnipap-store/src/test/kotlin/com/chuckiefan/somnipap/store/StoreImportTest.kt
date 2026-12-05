@@ -396,14 +396,17 @@ class StoreImportTest {
     }
 
     /* 同起始时刻的 PLD 漏气序列与 BRP 治疗压力序列(等时刻关联会把后者混进 PLD 的样本行) */
-    private fun sameStartTrends(start: LocalDateTime, pldFile: String, brpFile: String): List<TrendSeries> = listOf(
-        TrendSeries(TrendChannel.LEAK, start, 2.0, listOf(10.0, 11.0, 12.0), pldFile),
-        TrendSeries(TrendChannel.THERAPY_PRESSURE, start, 0.04, (0 until 10).map { 8.0 + it / 100.0 }, brpFile),
-    )
+    private fun sameStartTrends(start: LocalDateTime, pldFile: String, brpFile: String): List<TrendSeries> {
+        val leak = TrendSeries(TrendChannel.LEAK, start, 2.0, 3, pldFile)
+        val therapy = TrendSeries(TrendChannel.THERAPY_PRESSURE, start, 0.04, 10, brpFile)
+        StoreCardFixtures.registerSamples(leak, listOf(10.0, 11.0, 12.0))
+        StoreCardFixtures.registerSamples(therapy, (0 until 10).map { 8.0 + it / 100.0 })
+        return listOf(leak, therapy)
+    }
 
-    /* 缺失样本的加载返回:第 2 个样本缺失(null),其后的样本保持自己的序号 */
+    /* 缺失样本的加载返回:第 2 个样本缺失(null),其后的样本保持自己的序号;其余序列读出空 */
     private fun samplesOverride(series: TrendSeries, pldFile: String): List<Double?> =
-        if (series.sourcePath == pldFile) listOf(10.0, null, 12.0) else series.samples
+        if (series.sourcePath == pldFile) listOf(10.0, null, 12.0) else emptyList()
 
     @Test
     fun `缺失样本不落库且不影响其后样本的偏移`() {
@@ -418,7 +421,7 @@ class StoreImportTest {
                 files = listOf(ParsedFile(pldFile, FileKind.PLD, start, 3, false)),
                 summary = null,
                 settings = null,
-                trends = listOf(TrendSeries(TrendChannel.LEAK, start, 2.0, listOf(10.0, 11.0, 12.0), pldFile)),
+                trends = listOf(TrendSeries(TrendChannel.LEAK, start, 2.0, 3, pldFile)),
                 events = emptyList(),
                 unknownLabels = emptyList(),
             )
@@ -440,8 +443,7 @@ class StoreImportTest {
         val inventory = StoreCardFixtures.inventoryOf(nights = 1)
         val base = inventory.sessions[0]
         /* 清单外的一条序列:来源路径不在该夜的文件清单里(适配层错位时的形态) */
-        val stranger =
-            TrendSeries(TrendChannel.LEAK, base.trends[0].startedAt, 2.0, listOf(10.0, 11.0, 12.0), "DATALOG/ghost.edf")
+        val stranger = TrendSeries(TrendChannel.LEAK, base.trends[0].startedAt, 2.0, 3, "DATALOG/ghost.edf")
         val session = base.copy(trends = listOf(stranger) + base.trends)
         val store = SomniPapStore(dbPath)
 
@@ -450,6 +452,26 @@ class StoreImportTest {
         }
             .isInstanceOf(StoreException::class.java)
             .hasMessageStartingWith("趋势或事件的来源文件不在该夜的文件清单里")
+
+        /* 事务回滚:该夜没有留下任何行 */
+        assertThat(scalarLong("SELECT COUNT(*) FROM session")).isZero()
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isZero()
+    }
+
+    @Test
+    fun `空白来源路径的趋势序列按清单外来源拒绝导入`() {
+        StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
+        val inventory = StoreCardFixtures.inventoryOf(nights = 1)
+        val base = inventory.sessions[0]
+        /* 来源路径空白的序列:默认值不再存在,空白只能是适配层显式传入,按清单外来源拒绝 */
+        val session = base.copy(trends = base.trends.map { it.copy(sourcePath = "") })
+        val store = SomniPapStore(dbPath)
+
+        assertThatThrownBy {
+            store.import(importReq(inventory.copy(sessions = listOf(session))))
+        }
+            .isInstanceOf(StoreException::class.java)
+            .hasMessageStartingWith("趋势或事件的来源文件不在该夜的文件清单里: ")
 
         /* 事务回滚:该夜没有留下任何行 */
         assertThat(scalarLong("SELECT COUNT(*) FROM session")).isZero()
@@ -527,18 +549,24 @@ class StoreImportTest {
                 ParsedFile(evePath(night, 23, 0), FileKind.EVE, secondStart, eve2Events, true),
             )
         val pldPath = StoreCardFixtures.pldPath(night)
-        val leak = TrendSeries(TrendChannel.LEAK, start, 2.0, listOf(10.0, 11.0, 12.0, 13.0, 14.0, 15.0), pldPath)
         val session =
             SessionInventory(
                 session = TherapySession(night),
                 files = files,
                 summary = null,
                 settings = null,
-                trends = listOf(leak),
+                trends = listOf(registeredLeak(start, pldPath)),
                 events = events,
                 unknownLabels = emptyList(),
             )
         return CardInventory(DeviceInfo(StoreCardFixtures.SERIAL, "ResMed"), listOf(session), emptyList())
+    }
+
+    /* 21:30:05 起始的漏气序列,样本值与夹具清单的登记一致 */
+    private fun registeredLeak(start: LocalDateTime, pldPath: String): TrendSeries {
+        val leak = TrendSeries(TrendChannel.LEAK, start, 2.0, 6, pldPath)
+        StoreCardFixtures.registerSamples(leak, (0 until 6).map { 10.0 + it })
+        return leak
     }
 
     /* 单文件单夜清单(路径消毒负例用,文件内容不会被读取) */
@@ -598,9 +626,12 @@ class StoreImportTest {
         return ParsedFile(dataPath(night, "EVE", EVE_START), FileKind.EVE, startedAt, 2, false)
     }
 
-    /* PLD 的漏气序列(样本值带文件序号,便于区分来源;来源路径为所属文件) */
-    private fun leakSeries(index: Int, pld: PldSpec): TrendSeries =
-        TrendSeries(TrendChannel.LEAK, pld.startedAt, 2.0, (0 until pld.samples).map { 10.0 * (index + 1) + it }, pld.path)
+    /* PLD 的漏气序列(样本值带文件序号,便于区分来源;来源路径为所属文件,样本值登记进夹具样本表) */
+    private fun leakSeries(index: Int, pld: PldSpec): TrendSeries {
+        val series = TrendSeries(TrendChannel.LEAK, pld.startedAt, 2.0, pld.samples.toLong(), pld.path)
+        StoreCardFixtures.registerSamples(series, (0 until pld.samples).map { 10.0 * (index + 1) + it })
+        return series
+    }
 
     /* 夜内两条事件:22:30 阻塞型暂停、23:30 低通气(来源路径为所属标注文件) */
     private fun nightEvents(night: LocalDate): List<RespiratoryEvent> = listOf(
@@ -608,17 +639,12 @@ class StoreImportTest {
         RespiratoryEvent(RespiratoryEventType.HYPOPNEA, night.atTime(23, 30, 0), 10.0, dataPath(night, "EVE", EVE_START)),
     )
 
-    /* 更早 PLD 的趋势序列(来源路径为所属文件) */
-    private fun earlyTrends(date: LocalDate): TrendSeries = TrendSeries(
-        TrendChannel.LEAK,
-        date.atTime(21, 0, 0),
-        2.0,
-        (0 until 6).map {
-            20.0 +
-                it
-        },
-        earlyPldPath(date),
-    )
+    /* 更早 PLD 的趋势序列(来源路径为所属文件,样本值登记进夹具样本表) */
+    private fun earlyTrends(date: LocalDate): TrendSeries {
+        val series = TrendSeries(TrendChannel.LEAK, date.atTime(21, 0, 0), 2.0, 6, earlyPldPath(date))
+        StoreCardFixtures.registerSamples(series, (0 until 6).map { 20.0 + it })
+        return series
+    }
 
     /* 卡上写单文件(自动建目录) */
     private fun writeCardFile(relativePath: String, content: String) {

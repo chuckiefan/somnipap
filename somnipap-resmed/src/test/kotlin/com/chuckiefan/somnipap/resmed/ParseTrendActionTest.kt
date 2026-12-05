@@ -3,6 +3,7 @@ package com.chuckiefan.somnipap.resmed
 import com.chuckiefan.somnipap.core.inventory.FileKind
 import com.chuckiefan.somnipap.core.inventory.UnknownLabelKind
 import com.chuckiefan.somnipap.core.trend.TrendChannel
+import com.chuckiefan.somnipap.core.trend.TrendSeries
 import com.chuckiefan.somnipap.edf.api.sdk.EdfFileReader
 import com.chuckiefan.somnipap.resmed.biz.action.ParseTrendAction
 import com.chuckiefan.somnipap.resmed.biz.bo.TrendResultBo
@@ -15,13 +16,13 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import java.time.LocalDateTime
 
-/** 趋势文件(PLD/BRP/SAD)解析:信号映射到通道、单位换算与未识别报告 */
+/** 趋势文件(PLD/BRP/SAD)解析:信号映射到通道并装成序列描述(样本不进内存) */
 class ParseTrendActionTest {
     @TempDir
     lateinit var tempDir: Path
 
     @Test
-    fun `PLD 信号映射到趋势通道并换算单位`() {
+    fun `PLD 信号映射到趋势通道并装成序列描述`() {
         val card = tempDir.resolve("card")
         S10SyntheticCard.writeCard(card, S10SyntheticCard.Options())
 
@@ -41,30 +42,14 @@ class ParseTrendActionTest {
             TrendChannel.FLOW_LIMITATION,
         )
         result.trends.forEach { series -> assertPldSeries(series) }
-        assertPldValues(result)
     }
 
     /* 每个 PLD 序列的公共形态:起点、间隔、样本数与来源路径 */
-    private fun assertPldSeries(series: com.chuckiefan.somnipap.core.trend.TrendSeries) {
+    private fun assertPldSeries(series: TrendSeries) {
         assertThat(series.startedAt).isEqualTo(FIRST_SEGMENT_START)
         assertThat(series.sampleIntervalSeconds).isCloseTo(PLD_INTERVAL, within(WITHIN))
-        assertThat(series.samples).hasSize(PLD_SAMPLES)
+        assertThat(series.sampleCount).isEqualTo(PLD_SAMPLE_COUNT)
         assertThat(series.sourcePath).isEqualTo(FIRST_PLD_PATH)
-    }
-
-    /* 关键样本的期望值,一律经夹具期望值函数 */
-    private fun assertPldValues(result: TrendResultBo) {
-        val leak = result.trends.first { it.channel == TrendChannel.LEAK }
-        assertThat(leak.samples[0]).isCloseTo(S10SyntheticCard.pldLeak(0), within(WITHIN))
-        assertThat(leak.samples[31]).isCloseTo(S10SyntheticCard.pldLeak(1), within(WITHIN))
-        val therapy = result.trends.first { it.channel == TrendChannel.THERAPY_PRESSURE }
-        (0 until SAMPLES_PER_RECORD).forEach { k ->
-            assertThat(therapy.samples[RECORD_1_OFFSET + k]).isCloseTo(S10SyntheticCard.pldPressure(1, k), within(WITHIN))
-        }
-        val tidal = result.trends.first { it.channel == TrendChannel.TIDAL_VOLUME }
-        assertThat(tidal.samples[0]).isCloseTo(S10SyntheticCard.pldTidalVolume(0), within(WITHIN))
-        val flowLimit = result.trends.first { it.channel == TrendChannel.FLOW_LIMITATION }
-        assertThat(flowLimit.samples[0]).isCloseTo(S10SyntheticCard.pldFlowLimitation(0), within(WITHIN))
     }
 
     @Test
@@ -140,9 +125,9 @@ class ParseTrendActionTest {
 
         const val PLD_SERIES = 9
         const val UNKNOWN_SIGNAL_INDEX = 9
-        const val PLD_SAMPLES = 90
-        const val SAMPLES_PER_RECORD = 30
-        const val RECORD_1_OFFSET = 30
+
+        /* 第一段 PLD 的样本数:每记录 30 × 3 条记录 */
+        const val PLD_SAMPLE_COUNT = 90L
         const val WITHIN = 1e-9
 
         /* 间隔(秒)= 记录时长 ÷ 每记录采样数 */

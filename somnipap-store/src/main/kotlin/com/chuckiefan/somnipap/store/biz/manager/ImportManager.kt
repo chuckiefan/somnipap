@@ -77,7 +77,7 @@ class ImportManager(private val database: DatabaseWrapper) {
     }
 
     /* 入口消毒:序列号白名单校验;文件、标签来源与趋势/事件的来源路径规范化,阻断路径逃逸、空路径与等价路径多键;
-     * 趋势与事件的来源路径空缺(旧适配层未填)时留空放行,由该夜的来源校验决定是否可导 */
+     * 趋势与事件的来源路径不再有空白豁免——空白原样保留,由该夜的来源校验按清单外路径拒绝 */
     private fun sanitize(inventory: CardInventory): CardInventory {
         validateSerial(inventory.device.serialNumber)
         return inventory.copy(
@@ -135,7 +135,7 @@ class ImportManager(private val database: DatabaseWrapper) {
         return normalized.toString()
     }
 
-    /* 来源路径规范化:空缺留空放行,非空时与文件路径做同样的规范化 */
+    /* 来源路径规范化:非空时与文件路径做同样的规范化;空白不再被放行进库,该夜的来源校验会拒绝 */
     private fun normalizeAttribution(raw: String): String = if (raw.isBlank()) raw else normalizePath(raw)
 
     /* 单夜:计算源指纹后交给导入 action(跳过与合并由 action 判定) */

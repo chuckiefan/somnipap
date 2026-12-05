@@ -27,5 +27,5 @@ data class RespiratoryEvent(
     /** 事件时长(秒);标注未给出时长时为 null */
     val durationSeconds: Double?,
     /** 来源标注文件的卡上相对路径 */
-    val sourcePath: String = "",
+    val sourcePath: String,
 )

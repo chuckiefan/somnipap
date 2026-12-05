@@ -48,7 +48,7 @@ class ImportCommand : Runnable {
         }
         importAndRender(
             ImportReq(cardPath, inventory, archive ?: config.archiveDir, full) { series ->
-                series.samples
+                resolved.adapter.readSamples(cardPath, series)
             },
             db ?: config.dbPath,
         )

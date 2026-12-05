@@ -65,13 +65,13 @@ class ImportSessionAction {
         return outcomeOf(conn, ctx)
     }
 
-    /* 来源文件校验:趋势与事件的来源路径必须在该夜的文件清单里,适配层错位时不把错位的样本写进库;
-     * 来源路径空缺(旧适配层未填)时放行 */
+    /* 来源文件校验:趋势与事件的来源路径必须在该夜的文件清单里,适配层错位或漏填来源
+     * (空白路径同样不在清单里)时,都不把错位或无主的样本写进库 */
     private fun rejectForeignSources(target: ImportSessionTargetParam) {
         val paths = target.sessionInventory.files.map { it.path }.toSet()
         val foreign =
             (target.sessionInventory.trends.map { it.sourcePath } + target.sessionInventory.events.map { it.sourcePath })
-                .filter { it.isNotBlank() && !paths.contains(it) }
+                .filter { !paths.contains(it) }
                 .distinct()
         if (foreign.isNotEmpty()) {
             throw StoreException("趋势或事件的来源文件不在该夜的文件清单里: ${foreign.joinToString(",")}")
@@ -425,7 +425,7 @@ class ImportSessionAction {
 
     /* 序列覆盖终点:起点加样本数乘间隔 */
     private fun seriesEnd(series: TrendSeries): LocalDateTime {
-        val nanos = Math.round(series.samples.size * series.sampleIntervalSeconds * NANOS_PER_MILLI)
+        val nanos = Math.round(series.sampleCount * series.sampleIntervalSeconds * NANOS_PER_MILLI)
         return series.startedAt.plusNanos(nanos)
     }
 

@@ -11,8 +11,9 @@ import com.chuckiefan.somnipap.resmed.biz.param.ParseInputParam
 
 /**
  * 趋势文件(PLD/BRP/SAD)解析:信号按 [S10LabelCatalog] 对应类型的分表映射为
- * 标准通道,采样间隔按"单记录时长 ÷ 单记录采样数"从文件头推算,样本 × scale
- * 换算到模型单位;未收录标签全部报告,Recognized 标签跳过。
+ * 标准通道,序列只装描述——采样间隔按"单记录时长 ÷ 单记录采样数"从文件头推算,
+ * 样本数为每记录采样数 × 记录数;不读样本也不做单位换算,样本由 [ReadSamplesAction]
+ * 经适配器按需读取换算。未收录标签全部报告,Recognized 标签跳过。
  * 零记录文件(空段)不产生序列与未识别。
  */
 class ParseTrendAction {
@@ -24,15 +25,14 @@ class ParseTrendAction {
         return TrendResultBo(trends, unknownLabelsOf(input))
     }
 
-    /* 单信号的趋势序列(按文件内信号顺序);非 Trend 归宿的信号返回 null */
+    /* 单信号的趋势序列描述(按文件内信号顺序);非 Trend 归宿的信号返回 null */
     private fun trendOf(input: ParseInputParam, signal: EdfSignal): TrendSeries? {
         val mapping = S10LabelCatalog.signal(input.kind, signal.label)
         if (mapping !is SignalMapping.Trend) {
             return null
         }
         val interval = input.reader.header.recordDurationSeconds / signal.samplesPerRecord
-        val samples = input.reader.samples(signal.index).map { it * mapping.scale }.toList()
-        return TrendSeries(mapping.channel, input.startedAt, interval, samples, input.relativePath)
+        return TrendSeries(mapping.channel, input.startedAt, interval, signal.totalSamples, input.relativePath)
     }
 
     /* 未收录的信号标签 */
