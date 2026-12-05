@@ -10,6 +10,7 @@ import java.nio.file.Path
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.util.Locale
 
 /**
  * 合成 S10 SD 卡:按格式事实底册的目录结构与文件命名拼装整卡数据,
@@ -302,11 +303,12 @@ object S10SyntheticCard {
         val month = start.month.name.take(3)
         val serialSegment = if (withSerial) " SRN=$SERIAL" else ""
         return "Startdate %02d-%s-%04d ADMINCODE TECHNICIAN EQUIPMENT$serialSegment"
-            .format(start.dayOfMonth, month, start.year)
+            .format(Locale.ROOT, start.dayOfMonth, month, start.year)
     }
 
     /** 文件名时间戳:治疗夜开始时刻的 yyyymmdd_hhmmss */
     private fun stamp(nightStart: LocalDateTime): String = "%04d%02d%02d_%02d%02d%02d".format(
+        Locale.ROOT,
         nightStart.year,
         nightStart.monthValue,
         nightStart.dayOfMonth,

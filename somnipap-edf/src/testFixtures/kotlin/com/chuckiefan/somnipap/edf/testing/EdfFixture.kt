@@ -4,6 +4,7 @@ import java.io.FileOutputStream
 import java.nio.charset.Charset
 import java.nio.file.Path
 import java.time.LocalDateTime
+import java.util.Locale
 
 /** 数据信号定义 */
 data class FixtureSignal(
@@ -136,8 +137,13 @@ object EdfFixtureWriter {
         out.write(text("0", 8))
         out.write(text(spec.patient, 80))
         out.write(text(spec.recording, 80))
-        out.write(text("%02d.%02d.%02d".format(spec.start.dayOfMonth, spec.start.monthValue, spec.start.year % 100), 8))
-        out.write(text("%02d.%02d.%02d".format(spec.start.hour, spec.start.minute, spec.start.second), 8))
+        out.write(
+            text(
+                "%02d.%02d.%02d".format(Locale.ROOT, spec.start.dayOfMonth, spec.start.monthValue, spec.start.year % 100),
+                8,
+            ),
+        )
+        out.write(text("%02d.%02d.%02d".format(Locale.ROOT, spec.start.hour, spec.start.minute, spec.start.second), 8))
         out.write(number((1 + layout.totalSignals) * 256L, 8))
         out.write(text(spec.reserved ?: "", 44))
         out.write(number(spec.records.size.toLong(), 8))
@@ -241,7 +247,7 @@ object EdfFixtureWriter {
     private fun edfNumber(value: Double): String = if (value == Math.floor(value) && !value.isInfinite()) {
         "${value.toLong()}.00000000"
     } else {
-        "%.8f".format(java.util.Locale.ROOT, value)
+        "%.8f".format(Locale.ROOT, value)
     }
 
     /** 文本字段:左对齐,空格补位,超长报错;编码默认 US_ASCII */
@@ -264,7 +270,7 @@ object EdfFixtureWriter {
         if (value == Math.floor(value)) {
             value.toLong().toString()
         } else {
-            "%.8f".format(java.util.Locale.ROOT, value)
+            "%.8f".format(Locale.ROOT, value)
         },
         width,
     )
