@@ -58,6 +58,14 @@ class S10RealShapeCardTest {
             assertThat(reader.signals[TEMP_SIGNAL_INDEX].physicalUnit).isEqualTo(DEGREE_CELSIUS)
             assertThat(reader.signals[MASK_ON_SIGNAL_INDEX].samplesPerRecord).isEqualTo(MASK_SUMMARY_SAMPLES)
             assertThat(reader.header.recording).contains(SERIAL_SEGMENT_PREFIX + S10RealShapeCard.SERIAL)
+            /* 治疗压力三元组锁在 TgtIPAP.*(标签目录的 PRESSURE 汇总信号),MaskPress.50 保持量程下限 */
+            assertThat(reader.readRecord(TGT_IPAP_50_SIGNAL_INDEX, FIRST_USED_RECORD)[0])
+                .isCloseTo(S10RealShapeCard.pressureMedian(0), within(WITHIN))
+            assertThat(reader.readRecord(TGT_IPAP_95_SIGNAL_INDEX, FIRST_USED_RECORD)[0])
+                .isCloseTo(S10RealShapeCard.pressure95p(0), within(WITHIN))
+            assertThat(reader.readRecord(TGT_IPAP_MAX_SIGNAL_INDEX, FIRST_USED_RECORD)[0])
+                .isCloseTo(S10RealShapeCard.pressureMax(0), within(WITHIN))
+            assertThat(reader.readRecord(MASK_PRESS_50_SIGNAL_INDEX, FIRST_USED_RECORD)[0]).isEqualTo(0.0)
         }
     }
 
@@ -281,10 +289,15 @@ class S10RealShapeCardTest {
         const val SOLE_DATA_SIGNAL_INDEX = 0
         const val MASK_ON_SIGNAL_INDEX = 1
         const val TEMP_SIGNAL_INDEX = 29
+        const val MASK_PRESS_50_SIGNAL_INDEX = 46
+        const val TGT_IPAP_50_SIGNAL_INDEX = 49
+        const val TGT_IPAP_95_SIGNAL_INDEX = 50
+        const val TGT_IPAP_MAX_SIGNAL_INDEX = 51
         const val AHI_SIGNAL_INDEX = 68
         const val HI_SIGNAL_INDEX = 69
         const val IDLE_RECORD_INDEX = 2
         const val LAST_USED_RECORD_INDEX = 1
+        const val FIRST_USED_RECORD = 0L
         const val HEADER_OFFSET_SECONDS = 7
         const val HEADER_ONLY_FILE_BYTES = 2816L
         const val WITHIN = 1e-9
