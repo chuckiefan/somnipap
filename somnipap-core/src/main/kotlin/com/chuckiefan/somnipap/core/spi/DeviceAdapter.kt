@@ -9,7 +9,8 @@ interface DeviceAdapter {
     /** 适配器适用的品牌名 */
     val brand: String
 
-    /** 检测卡根目录是否为本系列设备;是则返回设备标识,否则返回 null */
+    /** 检测卡根目录是否为本系列设备:是则返回设备标识,不是则返回 null;
+     *  确认属于本系列却读不出设备标识时(如标识文件损坏)抛出适配器自定义异常,不吞成 null */
     fun detect(cardRoot: Path): DeviceInfo?
 
     /** 全卡解析清单:扫描、解析并按治疗夜装配 */

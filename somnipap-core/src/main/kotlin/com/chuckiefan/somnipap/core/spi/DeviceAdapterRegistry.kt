@@ -12,7 +12,7 @@ object DeviceAdapterRegistry {
     /** 加载全部已注册适配器 */
     fun loadAll(): List<DeviceAdapter> = ServiceLoader.load(DeviceAdapter::class.java).toList()
 
-    /** 在卡根目录上识别设备:返回第一个检测命中的适配器及其设备标识 */
+    /** 在卡根目录上识别设备:返回第一个检测命中的适配器及其设备标识;适配器读不出标识时其异常原样抛出 */
     fun resolve(cardRoot: Path): ResolvedAdapter? {
         loadAll().forEach { adapter ->
             val device = adapter.detect(cardRoot)

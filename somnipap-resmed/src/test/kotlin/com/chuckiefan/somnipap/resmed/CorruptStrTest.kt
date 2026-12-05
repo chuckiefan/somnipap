@@ -34,9 +34,19 @@ class CorruptStrTest {
     }
 
     @Test
-    fun `设备识别对不可用的 STR 返回空`() {
+    fun `设备识别对损坏的 STR 同样报解析失败`() {
         Files.write(tempDir.resolve("STR.edf"), "not-an-edf".toByteArray())
 
+        assertThatThrownBy { CardInventoryManager().detectDevice(tempDir, "ResMed") }
+            .isInstanceOf(StrReadException::class.java)
+            .hasMessageContaining("无法解析")
+    }
+
+    @Test
+    fun `卡上没有 STR 时识别与清单都按不属于本系列处理`() {
+        S10SyntheticCard.writeCard(tempDir, S10SyntheticCard.Options(nights = 1, withoutStr = true))
+
         assertThat(CardInventoryManager().detectDevice(tempDir, "ResMed")).isNull()
+        assertThat(CardInventoryManager().buildInventory(tempDir, "ResMed")).isNull()
     }
 }

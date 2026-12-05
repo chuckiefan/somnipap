@@ -20,6 +20,7 @@ import com.chuckiefan.somnipap.resmed.biz.bo.ScanResultBo
 import com.chuckiefan.somnipap.resmed.biz.bo.ScannedFileBo
 import com.chuckiefan.somnipap.resmed.biz.bo.ScannedStrFileBo
 import com.chuckiefan.somnipap.resmed.biz.bo.SessionDayBo
+import com.chuckiefan.somnipap.resmed.biz.bo.StrParseResultBo
 import com.chuckiefan.somnipap.resmed.biz.exceptions.StrReadException
 import com.chuckiefan.somnipap.resmed.biz.param.ParseInputParam
 import com.chuckiefan.somnipap.resmed.biz.wrapper.SdCardFileWrapper
@@ -41,39 +42,35 @@ class CardInventoryManager {
         return CardInventory(DeviceInfo(str.serial, brand), sessions, scan.skippedFiles)
     }
 
-    /** 设备识别:STR.edf 的录制附加字段内嵌 SRN 序列号(格式事实底册第 3 节) */
+    /** 设备识别:STR.edf 的录制附加字段内嵌 SRN 序列号(格式事实底册第 3 节)。
+     *  卡上没有 STR 时返回 null(卡不属于本系列);STR 存在但打不开或缺序列号时抛 StrReadException */
     fun detectDevice(cardRoot: Path, brand: String): DeviceInfo? {
         val scan = scan(cardRoot)
         val strFile = scan.strFile ?: return null
-        return try {
-            EdfFileReader.open(cardRoot.resolve(strFile.relativePath)).use { reader ->
-                serialOf(reader.header.recording, reader.header.recordingAdditional)
-                    ?.let { DeviceInfo(it, brand) }
-            }
-        } catch (_: EdfReadException) {
-            /* STR 打不开(损坏或非 EDF)时按未识别处理 */
-            null
-        }
+        val serial = withStrReader(cardRoot, strFile) { reader -> serialOf(reader) } ?: throw StrReadException(MISSING_SERIAL)
+        return DeviceInfo(serial, brand)
     }
 
     private fun scan(cardRoot: Path) = SdCardScanAction(SdCardFileWrapper(cardRoot)).scan()
 
-    /* STR:序列号与逐日指标;卡上没有 STR 时返回 null,存在但损坏或缺序列号时抛 StrReadException(区别于"未识别的卡") */
-    private fun readStr(cardRoot: Path, strFile: ScannedStrFileBo?): StrParseResult? {
-        if (strFile == null) {
-            return null
-        }
-        try {
-            EdfFileReader.open(cardRoot.resolve(strFile.relativePath)).use { reader ->
-                val serial =
-                    serialOf(reader.header.recording, reader.header.recordingAdditional)
-                        ?: throw StrReadException("STR.edf 缺少序列号(SRN)字段,无法确认识别")
-                return StrParseResult(serial, ParseStrAction().parse(reader, strFile.relativePath))
-            }
-        } catch (e: EdfReadException) {
-            throw StrReadException("STR.edf 无法解析(损坏或非 EDF 结构): ${e.message}", e)
+    /* STR:序列号与逐日指标;卡上没有 STR 时返回 null,存在但打不开或缺序列号时抛 StrReadException(区别于"未识别的卡") */
+    private fun readStr(cardRoot: Path, strFile: ScannedStrFileBo?): StrParseResultBo? {
+        val target = strFile ?: return null
+        return withStrReader(cardRoot, target) { reader ->
+            val serial = serialOf(reader) ?: throw StrReadException(MISSING_SERIAL)
+            StrParseResultBo(serial, ParseStrAction().parse(reader, target.relativePath))
         }
     }
+
+    /* 打开 STR 交给 block;STR 存在但打不开(损坏或非 EDF 结构)时抛 StrReadException */
+    private fun <T> withStrReader(cardRoot: Path, strFile: ScannedStrFileBo, block: (EdfFileReader) -> T): T? = try {
+        EdfFileReader.open(cardRoot.resolve(strFile.relativePath)).use(block)
+    } catch (e: EdfReadException) {
+        throw StrReadException("STR.edf 无法解析(损坏或非 EDF 结构): ${e.message?.trim()}", e)
+    }
+
+    /* STR 头里的序列号 */
+    private fun serialOf(reader: EdfFileReader): String? = serialOf(reader.header.recording, reader.header.recordingAdditional)
 
     /* 逐文件解析并按治疗日归组;分夜文件经正午切分归属,STR 记录日按其起始时刻 */
     private fun accumulateDays(cardRoot: Path, scan: ScanResultBo, strDays: List<DailySummaryBo>): Map<LocalDate, SessionDayBo> {
@@ -138,9 +135,8 @@ class CardInventoryManager {
     )
 
     private companion object {
+        const val MISSING_SERIAL = "STR.edf 缺少序列号(SRN)字段,无法确认识别"
+
         val SERIAL_PATTERN = Regex("SRN=([^\\s]+)")
     }
 }
-
-/** STR 文件的解析产出:序列号与逐日汇总 */
-private data class StrParseResult(val serial: String, val days: List<DailySummaryBo>)
