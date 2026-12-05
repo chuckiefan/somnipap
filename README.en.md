@@ -49,6 +49,8 @@ The command prints a per-night report (date, usage hours, AHI, event counts). Op
 | `--full` | Ignore incremental state and re-parse every file (still idempotent) |
 | `--db` / `--archive` | Override database and archive paths |
 
+> **Validation status**: the parsers are written from published format facts of the S10 card, and every test uses synthetic SD card files generated in code. **Nothing has been cross-checked against a real SD card, the device screen or myAir yet.** On the first import of a real card, start with `--dry-run` and compare the report with what the device shows.
+
 ### 3. Connect an MCP client
 
 **ZCode / Claude Desktop and similar clients** (launches the server over stdio):
@@ -95,6 +97,8 @@ Server name `somnipap`, stdio transport. Seven query tools:
 | `get_device_info` | Device overview: masked serial, coverage, last import time | — |
 
 All numeric fields carry unit metadata (pressure cmH2O, leak/ventilation L/min, AHI 1/h). Errors return a uniform structure `{"error":{"code","message","hint"}}` where `hint` states the next action (e.g. the valid event types).
+
+> **Therapy settings are empty for now**: the layout of the therapy settings (mode, pressure limits, EPR) inside `STR.edf` has to be confirmed against a real sample first. Until then `get_therapy_settings` reports "no therapy settings data", and the settings part of `get_session_summary` and `somnipap query night` is empty.
 
 Resources and prompt:
 

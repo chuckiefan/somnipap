@@ -49,6 +49,8 @@ java -jar somnipap-0.1.0-all.jar import --card /Volumes/RESMED
 | `--full` | 忽略增量记录,全部文件重新解析(结果仍然幂等) |
 | `--db` / `--archive` | 覆盖数据库与归档目录路径 |
 
+> **验证范围**:解析逻辑依据 S10 卡的公开格式事实编写,测试数据全部是程序合成的 SD 卡样本,**尚未在真实 SD 卡上与设备屏幕或 myAir 的数值做过交叉核对**。第一次导入真实卡时建议先加 `--dry-run`,核对清单里的数值与设备显示是否一致。
+
 ### 3. 接入 MCP 客户端
 
 **ZCode / Claude Desktop 等客户端**(stdio 方式拉起服务):
@@ -95,6 +97,8 @@ claude mcp add somnipap -- java -jar /path/to/somnipap-0.1.0-all.jar serve
 | `get_device_info` | 设备概况:脱敏序列号、数据覆盖范围与最近导入时间 | — |
 
 数值字段全部带单位元数据(压力 cmH2O、漏气/通气 L/min、AHI 1/h)。错误返回统一结构 `{"error":{"code","message","hint"}}`,`hint` 直接给出下一步动作(如可选的事件类型清单)。
+
+> **治疗设置当前为空**:治疗设置(模式、压力上下限、EPR)在 `STR.edf` 中的字段布局要等真实样本确认。确认之前 `get_therapy_settings` 返回"没有治疗设置数据",`get_session_summary` 与 `somnipap query night` 的治疗设置一栏也是空的。
 
 资源与提示模板:
 
