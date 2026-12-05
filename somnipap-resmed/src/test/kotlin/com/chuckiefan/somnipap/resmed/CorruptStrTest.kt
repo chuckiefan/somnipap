@@ -2,6 +2,7 @@ package com.chuckiefan.somnipap.resmed
 
 import com.chuckiefan.somnipap.resmed.biz.exceptions.StrReadException
 import com.chuckiefan.somnipap.resmed.biz.manager.CardInventoryManager
+import com.chuckiefan.somnipap.resmed.testing.S10SyntheticCard
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -9,7 +10,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** 损坏或缺少序列号的 STR.edf 要报解析失败,而不是混入"未识别的卡" */
+/** STR.edf 存在但不可用时要报解析失败,不能混入"卡上没有 STR"的未识别结果 */
 class CorruptStrTest {
     @TempDir
     lateinit var tempDir: Path
@@ -24,13 +25,18 @@ class CorruptStrTest {
     }
 
     @Test
-    fun `缺序列号的 STR 报解析失败`() {
-        /* 合成最小 EDF 头超出本夹具职责:直接以非 EDF 字节触发同一缺失路径不可行,
-           这里验证损坏路径;缺 SRN 的分支由真实样本实测覆盖(见 D22) */
-        Files.write(tempDir.resolve("STR.edf"), "not-an-edf".toByteArray())
+    fun `缺少序列号的 STR 报解析失败`() {
+        S10SyntheticCard.writeCard(tempDir, S10SyntheticCard.Options(nights = 1, strWithoutSerial = true))
 
         assertThatThrownBy { CardInventoryManager().buildInventory(tempDir, "ResMed") }
             .isInstanceOf(StrReadException::class.java)
-        assertThat(tempDir.resolve("STR.edf")).exists()
+            .hasMessageContaining("缺少序列号")
+    }
+
+    @Test
+    fun `设备识别对不可用的 STR 返回空`() {
+        Files.write(tempDir.resolve("STR.edf"), "not-an-edf".toByteArray())
+
+        assertThat(CardInventoryManager().detectDevice(tempDir, "ResMed")).isNull()
     }
 }

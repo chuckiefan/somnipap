@@ -114,6 +114,8 @@ object S10SyntheticCard {
         val missingCrcOnFirstNight: Boolean = false,
         /** 卡上不带 STR.edf(用于未识别设备场景) */
         val withoutStr: Boolean = false,
+        /** STR.edf 的录制字段省略 SRN 序列号段(用于 STR 不可识别场景) */
+        val strWithoutSerial: Boolean = false,
         /** 追加到 STR 的未识别汇总信号标签;null 不追加 */
         val unknownStrSignalLabel: String? = null,
         /** 追加一份次日 09:15 的 PLD 文件(正午之前,应归属第一个治疗日) */
@@ -157,7 +159,7 @@ object S10SyntheticCard {
             FixtureSpec(
                 path = root.resolve("STR.edf"),
                 patient = PATIENT,
-                recording = recordingOf(start),
+                recording = recordingOf(start, withSerial = !options.strWithoutSerial),
                 reserved = "EDF+C",
                 start = start,
                 recordDurationSeconds = 86400,
@@ -295,10 +297,11 @@ object S10SyntheticCard {
         Files.write(dateDir.resolve("20261201_091500_PLD.crc"), ByteArray(0))
     }
 
-    /** EDF+ 录制子字段:Startdate 必须与文件头起始日期一致(EDFlib 校验),后接占位段与 SRN 序列号 */
-    private fun recordingOf(start: LocalDateTime): String {
+    /** EDF+ 录制子字段:Startdate 必须与文件头起始日期一致(EDFlib 校验),后接占位段;withSerial 为假时省略 SRN 序列号段 */
+    private fun recordingOf(start: LocalDateTime, withSerial: Boolean = true): String {
         val month = start.month.name.take(3)
-        return "Startdate %02d-%s-%04d ADMINCODE TECHNICIAN EQUIPMENT SRN=$SERIAL"
+        val serialSegment = if (withSerial) " SRN=$SERIAL" else ""
+        return "Startdate %02d-%s-%04d ADMINCODE TECHNICIAN EQUIPMENT$serialSegment"
             .format(start.dayOfMonth, month, start.year)
     }
 
