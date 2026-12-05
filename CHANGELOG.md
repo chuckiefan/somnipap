@@ -12,8 +12,8 @@
 - **瑞思迈 S10 适配(`somnipap-resmed`)**:AirSense 10 / AirCurve 10 SD 卡扫描、STR/PLD/BRP/EDF 文件解析、呼吸事件归并、治疗日按正午切分;清洁室实现(未参考任何竞品源码)。
 - **存储(`somnipap-store`)**:SQLite + Flyway 基线迁移;幂等导入(按文件内容哈希合并,重复导入零重复;设备保留期滚出卡外的旧夜数据不被清掉);每分钟聚合趋势;原始文件按 `序列号/日期` 归档。
 - **查询(`somnipap-core`)**:会话查询接口与领域模型,存储层与 MCP 共用同一实现。
-- **MCP 服务(`somnipap-mcp`)**:stdio 传输;七个查询工具(夜列表、单夜汇总、单夜趋势、事件清单、跨夜统计、治疗设置、设备概况)与两个资源(设备概况、单夜汇总模板);`sleep-report` 提示模板;体积上限控制(夜列表 100、事件 200、趋势点 2000)与事件 offset 续页;设备序列号脱敏(保留首尾各 2 字符);统一错误结构 `{error:{code,message,hint}}`;工具 schema 声明必填项与枚举可选值。
-- **CLI(`somnipap-cli`)**:`import`(增量导入,`--dry-run` 只看不写,`--full` 强制重扫)、`serve`(MCP stdio 服务)、`query night/trend/events`(人工核对)、`info`、`doctor`(库概况、未识别标签报告、卡上数据过期提醒:PLD 30 天、BRP 7 天);全部命令支持 `-h/--help`;`~/.somnipap/config.toml` 配置文件。
+- **MCP 服务(`somnipap-mcp`)**:stdio 传输;七个查询工具(夜列表、单夜汇总、单夜趋势、事件清单、跨夜统计、治疗设置、设备概况)与两个资源(设备概况、单夜汇总模板);`sleep-report` 提示模板;体积上限控制(夜列表 100、事件 200、趋势点 2000),夜列表超限时保留最近的夜,事件以 offset 续页;设备序列号脱敏(保留首尾各 2 字符);统一错误结构 `{error:{code,message,hint}}`;工具 schema 声明必填项与枚举可选值。
+- **CLI(`somnipap-cli`)**:`import`(增量导入,`--dry-run` 只看不写,`--full` 强制重扫)、`serve`(MCP stdio 服务)、`query night/trend/events`(人工核对)、`info`、`doctor`(库概况、完整性检查、未识别标签报告、卡上数据过期提醒:PLD 30 天、BRP 7 天);全部命令支持 `-h/--help`;`~/.somnipap/config.toml` 配置文件。
 - **发布物**:Shadow uber-jar(`somnipap-0.1.0-all.jar`),运行要求 JDK 21;GitHub Actions 打标签自动发布。
 
 ### 限制

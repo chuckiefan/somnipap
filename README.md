@@ -86,7 +86,7 @@ claude mcp add somnipap -- java -jar /path/to/somnipap-0.1.0-all.jar serve
 
 | 工具 | 作用 | 体积上限 |
 |---|---|---|
-| `list_sessions` | 夜列表:日期、使用时长、AHI 概览(首选入口) | 默认 30 夜,上限 100 |
+| `list_sessions` | 夜列表:日期、使用时长、AHI 概览(首选入口);超限时保留最近的夜 | 默认 30 夜,上限 100 |
 | `get_session_summary` | 单夜总览:全部汇总指标与当日治疗设置 | 单夜 |
 | `get_session_trends` | 单夜聚合趋势:指定通道按分钟区间归并 | 默认 5 分钟区间,上限 2000 点 |
 | `list_respiratory_events` | 单夜呼吸事件清单:时刻、类型与时长 | 默认 200,上限 200 |
@@ -129,7 +129,7 @@ transport = "stdio"
 | `somnipap query trend <日期> [--interval 5m] [--channels LEAK,...]` | 聚合趋势核对 |
 | `somnipap query events <日期> [--type ...] [--limit ...]` | 事件清单核对 |
 | `somnipap info` | 设备信息与数据覆盖范围 |
-| `somnipap doctor [--card <路径>]` | 库概况、未识别标签报告、卡上数据过期提醒 |
+| `somnipap doctor [--card <路径>]` | 库概况、完整性检查、未识别标签报告、卡上数据过期提醒 |
 
 全部命令支持 `-h/--help`,顶层支持 `-V/--version`。
 
@@ -142,7 +142,7 @@ transport = "stdio"
 | PLD 趋势 | **30 天** | 2 秒级细化趋势文件 |
 | BRP 波形 | **7 天** | 逐呼吸参数与 25 Hz 波形 |
 
-`doctor` 命令读取卡上最新数据日期,距过期不足 2 天时明确提醒;已经滚出卡外的夜,只要导过一次就永久留在本地库里(导入按文件内容合并,不会因重扫而丢历史)。
+`doctor` 命令读取卡上最新数据日期,距过期不足 2 天时提醒尽快导入,已超出保留期时提示卡上数据可能已被清除;已经滚出卡外的夜,只要导过一次就永久留在本地库里(导入按文件内容合并,不会因重扫而丢历史)。
 
 > BRP 波形当前仅归档保存,尚未逐呼吸参数入库(路线图:阶段 6)。
 

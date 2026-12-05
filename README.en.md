@@ -86,7 +86,7 @@ Server name `somnipap`, stdio transport. Seven query tools:
 
 | Tool | Purpose | Size limit |
 |---|---|---|
-| `list_sessions` | Night list: date, usage, AHI overview (best entry point) | default 30 nights, max 100 |
+| `list_sessions` | Night list: date, usage, AHI overview (best entry point); keeps the most recent nights when truncated | default 30 nights, max 100 |
 | `get_session_summary` | One-night overview: all summary metrics plus therapy settings | single night |
 | `get_session_trends` | One-night aggregate trends by minute interval | default 5 min bins, max 2000 points |
 | `list_respiratory_events` | One-night event list: time, type, duration | max 200 |
@@ -129,7 +129,7 @@ transport = "stdio"
 | `somnipap query trend <date> [--interval 5m] [--channels LEAK,...]` | Aggregate trend check |
 | `somnipap query events <date> [--type ...] [--limit ...]` | Event list check |
 | `somnipap info` | Device info and data coverage |
-| `somnipap doctor [--card <path>]` | Database overview, unknown-label report, expiry reminders |
+| `somnipap doctor [--card <path>]` | Database overview, integrity check, unknown-label report, expiry reminders |
 
 Every command accepts `-h/--help`; the root accepts `-V/--version`.
 
@@ -142,7 +142,7 @@ ResMed devices roll SD card data: old files are overwritten as new ones arrive.
 | PLD trends | **30 days** | 2-second detailed trend files |
 | BRP waveforms | **7 days** | Per-breath parameters and 25 Hz waveforms |
 
-`doctor` reads the card's newest data date and warns when expiry is within 2 days. Nights that already rolled off the card stay in your local database forever if imported at least once (imports merge per file and never wipe history on rescan).
+`doctor` reads the card's newest data date and warns when expiry is within 2 days and states when the retention window has already passed. Nights that already rolled off the card stay in your local database forever if imported at least once (imports merge per file and never wipe history on rescan).
 
 > BRP waveforms are currently archived but not yet parsed into per-breath parameters (roadmap: next cycle).
 
