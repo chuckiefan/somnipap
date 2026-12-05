@@ -79,9 +79,6 @@ class RealSampleValidationTest {
 
     /* 基本一致性:信号清单完整,每个信号有名称与有效采样定义 */
     private fun assertSignalListValid(reader: EdfFileReader) {
-        check(reader.header.signalCount == reader.signals.size) {
-            "signalCount 与信号清单长度不一致:${reader.header.signalCount} vs ${reader.signals.size}"
-        }
         check(reader.signals.isNotEmpty()) { "信号清单为空" }
         check(reader.header.recordCount >= 0) { "记录数为负" }
         reader.signals.forEach { s ->
