@@ -1,5 +1,6 @@
 package com.chuckiefan.somnipap.mcp
 
+import com.chuckiefan.somnipap.core.query.SessionQuery
 import com.chuckiefan.somnipap.mcp.testing.StdioTestClient
 import com.chuckiefan.somnipap.mcp.testing.StubSessionQuery
 import org.assertj.core.api.Assertions.assertThat
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import tools.jackson.databind.json.JsonMapper
+import java.time.LocalDate
 
 /** MCP stdio 契约:初始化握手、工具清单、工具调用与资源读取(内存传输) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -138,10 +140,12 @@ class McpContractTest {
 
     @Test
     fun `未知事件类型被 schema 拒绝且合法类型可过滤`() {
-        // schema 的 enum 先行拦截(SDK 层 isError),非法类型不进入业务分发
+        /* schema 的 enum 先行拦截(SDK 层 isError),非法类型不进入业务分发 */
         val rejected =
-            request(11, "tools/call", """{"name":"list_respiratory_events","arguments":{"date":"2026-11-30","type":"NOPE"}}""")
-        assertThat(rejected).contains("isError")
+            resultOf(request(11, "tools/call", """{"name":"list_respiratory_events","arguments":{"date":"2026-11-30","type":"NOPE"}}"""))
+        assertThat(rejected["isError"]).isEqualTo(true)
+        val text = ((rejected["content"] as List<*>).first() as Map<*, *>)["text"].toString()
+        assertThat(text).contains("input validation failed").doesNotContain("invalid_arguments")
 
         val filtered =
             payloadOf(
@@ -217,6 +221,46 @@ class McpContractTest {
     }
 
     @Test
+    fun `资源清单与资源模板各一个`() {
+        val resources = resultOf(request(23, "resources/list", "{}"))["resources"] as List<*>
+        assertThat(resources.map { (it as Map<*, *>)["uri"] }).containsExactly("somnipap://device/info")
+
+        val templates = resultOf(request(24, "resources/templates/list", "{}"))["resourceTemplates"] as List<*>
+        assertThat(templates.map { (it as Map<*, *>)["uriTemplate"] }).containsExactly("somnipap://sessions/{date}/summary")
+    }
+
+    @Test
+    fun `schema 声明的必填项由 SDK 在分发前校验`() {
+        val rejected =
+            resultOf(request(25, "tools/call", """{"name":"get_session_summary","arguments":{}}"""))
+
+        assertThat(rejected["isError"]).isEqualTo(true)
+        val text = ((rejected["content"] as List<*>).first() as Map<*, *>)["text"].toString()
+        assertThat(text).contains("input validation failed")
+    }
+
+    @Test
+    fun `内部错误不回显原始异常消息`() {
+        val failing = object : SessionQuery by StubSessionQuery() {
+            override fun sessionDetail(date: LocalDate) = error("查询失败: /Users/someone/.somnipap/somnipap.db")
+        }
+        val client = StdioTestClient(failing)
+        try {
+            client.initialize("""{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}""")
+            val response = client.request(
+                callLine(2, "get_session_summary", """{"date":"2026-11-30"}"""),
+            )
+            assertThat(response).doesNotContain("/Users/someone")
+            val payload = mapper.readValue(response, Map::class.java)["result"] as Map<*, *>
+            val text = ((payload["content"] as List<*>).first() as Map<*, *>)["text"].toString()
+            val error = mapper.readValue(text, Map::class.java)["error"] as Map<*, *>
+            assertThat(error["code"]).isEqualTo("internal_error")
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun `睡眠报告模板内嵌治疗日`() {
         val response = request(13, "prompts/get", """{"name":"sleep-report","arguments":{"date":"2026-11-30"}}""")
         val result = resultOf(response)
@@ -230,6 +274,10 @@ class McpContractTest {
     /* 请求行拼装与响应解析 */
     private fun request(id: Int, method: String, params: String): String =
         client.request("""{"jsonrpc":"2.0","id":$id,"method":"$method","params":$params}""") ?: error("服务端关闭")
+
+    /* tools/call 请求行(自建客户端的测试用) */
+    private fun callLine(id: Int, name: String, args: String): String =
+        """{"jsonrpc":"2.0","id":$id,"method":"tools/call","params":{"name":"$name","arguments":$args}}"""
 
     private fun resultOf(response: String): Map<*, *> = mapper.readValue(response, Map::class.java)["result"] as Map<*, *>
 

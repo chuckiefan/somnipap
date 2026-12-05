@@ -28,15 +28,19 @@ object McpResponseFactory {
     /** 查无数据:返回错误结构但不算工具失败,模型可据此换参数 */
     fun notFound(message: String, hint: String): McpSchema.CallToolResult = error(ErrorBody("not_found", message, hint, isError = false))
 
-    /** 内部错误:工具实现抛出的未预期异常 */
-    fun internalError(e: Exception): McpSchema.CallToolResult = error(
-        ErrorBody(
-            code = "internal_error",
-            message = "工具执行失败:${e.message ?: e.javaClass.simpleName}",
-            hint = "重试一次;仍失败请检查数据库文件是否损坏",
-            isError = true,
-        ),
-    )
+    /** 内部错误:工具实现抛出的未预期异常。原始异常文本只写 stderr 供本机诊断,
+     *  回给模型的消息不带它(数据库驱动消息常含本地文件路径) */
+    fun internalError(e: Exception): McpSchema.CallToolResult {
+        System.err.println("somnipap: 工具执行失败: $e")
+        return error(
+            ErrorBody(
+                code = "internal_error",
+                message = "工具执行失败(${e.javaClass.simpleName})",
+                hint = "稍后重试;仍失败请在本机运行 somnipap doctor 检查数据库",
+                isError = true,
+            ),
+        )
+    }
 
     /* 统一错误结构 */
     private fun error(body: ErrorBody): McpSchema.CallToolResult {

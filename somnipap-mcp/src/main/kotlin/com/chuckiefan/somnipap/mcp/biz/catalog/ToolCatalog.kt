@@ -37,7 +37,7 @@ object ToolCatalog {
 
     /* 枚举字符串属性 */
     private fun enumProperty(description: String, values: List<String>): Map<String, Any> =
-        mapOf("type" to "string", "description" to description, "enum" to values)
+        mapOf("type" to "string", "description" to "$description(须与枚举名完全一致,区分大小写)", "enum" to values)
 
     /* 各工具输入 schema(type: object) */
     val inputSchemas: Map<String, Map<String, Any>> =
@@ -52,7 +52,11 @@ object ToolCatalog {
                         McpLimits.SESSIONS_MAX_LIMIT,
                     ),
             ),
-            GET_SESSION_SUMMARY to objectSchema("date" to DATE_PROPERTY),
+            GET_SESSION_SUMMARY to
+                objectSchema(
+                    "date" to DATE_PROPERTY,
+                    required = listOf("date"),
+                ),
             GET_SESSION_TRENDS to objectSchema(
                 "date" to DATE_PROPERTY,
                 "channels" to mapOf(
@@ -61,6 +65,7 @@ object ToolCatalog {
                     "description" to "通道清单(可省,默认漏气+治疗压力+分钟通气量)",
                 ),
                 "interval_min" to intProperty("聚合区间(分钟),默认 ${McpLimits.TREND_DEFAULT_INTERVAL_MIN}", 1),
+                required = listOf("date"),
             ),
             LIST_RESPIRATORY_EVENTS to
                 objectSchema(

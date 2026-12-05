@@ -136,7 +136,11 @@ class SomniPapMcpServer(private val query: SessionQuery) {
 
     /* 模板资源读取:URI 中段为治疗日;入参错误与内部错误翻译为统一结构 */
     private fun templateResult(uri: String): McpSchema.ReadResourceResult = try {
-        textResult(uri, SessionSummaryToolAction(query).call(mapOf(DATE_ARGUMENT to uriDate(uri))))
+        val date = uriDate(uri)
+        if (date.isBlank()) {
+            throw McpArgumentException("URI 中缺少治疗日:$uri", "形如 somnipap://sessions/2026-11-30/summary")
+        }
+        textResult(uri, SessionSummaryToolAction(query).call(mapOf(DATE_ARGUMENT to date)))
     } catch (e: McpArgumentException) {
         textResult(uri, McpResponseFactory.argumentError(e))
     } catch (e: Exception) {
