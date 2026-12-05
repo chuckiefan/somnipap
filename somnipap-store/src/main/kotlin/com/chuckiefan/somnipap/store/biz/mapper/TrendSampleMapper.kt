@@ -2,7 +2,9 @@ package com.chuckiefan.somnipap.store.biz.mapper
 
 import com.chuckiefan.somnipap.store.biz.domain.TrendSampleDomain
 import com.chuckiefan.somnipap.store.biz.getDoubleOrNull
+import com.chuckiefan.somnipap.store.biz.param.OffsetShiftParam
 import com.chuckiefan.somnipap.store.biz.setDoubleOrNull
+import com.chuckiefan.somnipap.store.biz.shiftOffsets
 import com.chuckiefan.somnipap.store.biz.translateSql
 import java.sql.Connection
 import java.sql.PreparedStatement
@@ -22,6 +24,9 @@ class TrendSampleMapper {
             throw translateSql("trend_sample 按文件删除", e)
         }
     }
+
+    /** 整夜平移偏移(夜起点前移时对齐留存行) */
+    fun shiftOffsets(conn: Connection, shift: OffsetShiftParam) = conn.shiftOffsets("trend_sample", shift)
 
     /** 按夜全量读取(分钟预聚合重建) */
     fun findBySession(conn: Connection, sessionId: Long): List<TrendSampleDomain> {

@@ -11,7 +11,7 @@ import java.time.LocalDate
  * 不抛异常。
  */
 interface SessionQuery {
-    /** 夜列表:时间范围过滤(闭区间,任一端可省),按日期升序;limit 截断最新夜之后的部分 */
+    /** 夜列表:时间范围过滤(闭区间,任一端可省),输出按日期升序;limit 截断时保留最近的夜 */
     fun listSessions(from: LocalDate?, to: LocalDate?, limit: Int): List<SessionListItem>
 
     /** 单夜详情:全部汇总指标、治疗设置与数据概况;该夜不存在时返回 null */

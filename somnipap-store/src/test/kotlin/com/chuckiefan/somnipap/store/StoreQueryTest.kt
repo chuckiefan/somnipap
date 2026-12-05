@@ -42,9 +42,21 @@ class StoreQueryTest {
         assertThat(nights[0].durationMinutes).isEqualTo(420.0)
         assertThat(nights[1].ahi).isEqualTo(5.5)
 
-        assertThat(query.listSessions(null, null, 1)).hasSize(1)
+        // limit 截断时保留最近的夜
+        assertThat(query.listSessions(null, null, 1).map { it.sessionDate }).containsExactly(firstNight.plusDays(1))
         assertThat(query.listSessions(firstNight, firstNight, 10)).hasSize(1)
         assertThat(query.listSessions(firstNight.plusDays(5), null, 10)).isEmpty()
+    }
+
+    @Test
+    fun `夜列表超限时保留最近的夜并按日期升序输出`() {
+        StoreCardFixtures.writeCardFiles(cardRoot(), nights = 3)
+        val store = store()
+        store.import(cardRoot(), StoreCardFixtures.inventoryOf(nights = 3))
+
+        val dates = store.query().listSessions(null, null, 2).map { it.sessionDate }
+
+        assertThat(dates).containsExactly(firstNight.plusDays(1), firstNight.plusDays(2))
     }
 
     @Test

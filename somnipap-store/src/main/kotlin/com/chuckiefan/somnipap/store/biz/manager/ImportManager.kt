@@ -9,6 +9,7 @@ import com.chuckiefan.somnipap.store.biz.action.ImportSessionAction
 import com.chuckiefan.somnipap.store.biz.action.ImportStrFileAction
 import com.chuckiefan.somnipap.store.biz.action.UpsertDeviceAction
 import com.chuckiefan.somnipap.store.biz.bo.DeviceIdentityBo
+import com.chuckiefan.somnipap.store.biz.bo.ImportAction
 import com.chuckiefan.somnipap.store.biz.bo.ImportReportBo
 import com.chuckiefan.somnipap.store.biz.bo.SessionOutcomeBo
 import com.chuckiefan.somnipap.store.biz.domain.DeviceDomain
@@ -62,9 +63,13 @@ class ImportManager(private val database: DatabaseWrapper) {
         return ImportReportBo(device.serial, outcomes.sortedBy { it.sessionDate }, run.at)
     }
 
-    /* 分钟聚合整夜重建:导入的夜,以及文件搬出后的原归属夜 */
+    /* 分钟聚合整夜重建:实际写入的夜(跳过的夜数据未动,不重建),以及文件搬出后的原归属夜 */
     private fun rebuildMinutes(run: ImportRun, outcomes: List<SessionOutcomeBo>) {
-        val sessionIds = outcomes.flatMap { it.movedFromSessions + it.sessionId }.distinct()
+        val sessionIds =
+            outcomes
+                .filter { it.action != ImportAction.SKIPPED }
+                .flatMap { it.movedFromSessions + it.sessionId }
+                .distinct()
         sessionIds.forEach { sessionId -> minuteAction.rebuild(run.conn, sessionId) }
     }
 

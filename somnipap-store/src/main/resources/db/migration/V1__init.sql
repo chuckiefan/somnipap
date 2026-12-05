@@ -129,8 +129,9 @@ CREATE TABLE trend_minute (
     PRIMARY KEY (session_id, minute)
 );
 
--- 呼吸事件:业务唯一键与趋势真相表同构(夜 + 来源文件 + 偏移 + 类型),
--- 数据库层挡下归属缺陷造成的重复插入(同秒同类型视为重复)
+-- 呼吸事件:file_id 标记来源标注文件,替换单文件数据时按它删除。
+-- 不设业务唯一键:真实数据可能出现同秒同类事件,冲突会让整卡导入失败;
+-- 重复写入由导入逻辑(按文件先删后写)与幂等测试把关
 CREATE TABLE respiratory_event (
     id         INTEGER PRIMARY KEY,
     session_id INTEGER NOT NULL REFERENCES session(id),
@@ -138,8 +139,7 @@ CREATE TABLE respiratory_event (
     offset_s   INTEGER NOT NULL,
     duration_s REAL,
     type       TEXT    NOT NULL,
-    raw_json   TEXT,
-    UNIQUE (session_id, file_id, offset_s, type)
+    raw_json   TEXT
 );
 
 CREATE INDEX idx_respiratory_event_session ON respiratory_event (session_id, type, offset_s);

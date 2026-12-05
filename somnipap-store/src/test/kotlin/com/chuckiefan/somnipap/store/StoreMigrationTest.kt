@@ -37,17 +37,17 @@ class StoreMigrationTest {
 
     /* 直接查 sqlite_master 校验表清单 */
     private fun tableNames(db: Path): List<String> {
-        val connection = java.sql.DriverManager.getConnection("jdbc:sqlite:${db.toAbsolutePath()}")
-        val statement = connection.createStatement()
-        val resultSet = statement.executeQuery("SELECT name FROM sqlite_master WHERE type = 'table'")
-        val names = ArrayList<String>()
-        while (resultSet.next()) {
-            names += resultSet.getString(1)
+        java.sql.DriverManager.getConnection("jdbc:sqlite:${db.toAbsolutePath()}").use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery("SELECT name FROM sqlite_master WHERE type = 'table'").use { resultSet ->
+                    val names = ArrayList<String>()
+                    while (resultSet.next()) {
+                        names += resultSet.getString(1)
+                    }
+                    return names
+                }
+            }
         }
-        resultSet.close()
-        statement.close()
-        connection.close()
-        return names
     }
 
     private companion object {

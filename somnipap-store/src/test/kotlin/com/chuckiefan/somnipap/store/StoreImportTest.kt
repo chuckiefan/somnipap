@@ -22,6 +22,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 
 /**
  * 导入管道的幂等行为:首次落全量、重复导入跳过零重复、单夜按文件粒度合并、
@@ -188,23 +189,87 @@ class StoreImportTest {
     }
 
     @Test
-    fun `呼吸事件唯一约束挡下重复插入`() {
+    fun `数据文件全部滚出后夜起点保持且事件仍可查`() {
+        val night = StoreCardFixtures.firstNight()
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
         val store = SomniPapStore(dbPath, archiveDir)
         store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1))
 
-        assertThatThrownBy {
-            java.sql.DriverManager.getConnection("jdbc:sqlite:${dbPath.toAbsolutePath()}").use { connection ->
-                connection
-                    .createStatement()
-                    .use { statement ->
-                        statement.executeUpdate(
-                            "INSERT INTO respiratory_event (session_id, file_id, offset_s, duration_s, type) " +
-                                "SELECT session_id, file_id, offset_s, duration_s, type FROM respiratory_event LIMIT 1",
-                        )
-                    }
-            }
-        }.isInstanceOf(java.sql.SQLException::class.java)
+        // 一个月后:该夜的 PLD/EVE 已被设备清除,STR 仍有这一日的记录
+        val inventory = StoreCardFixtures.inventoryOf(nights = 1)
+        val strOnly = inventory.sessions[0].let { it.copy(files = emptyList(), trends = emptyList(), events = emptyList()) }
+        store.import(cardRoot, inventory.copy(sessions = listOf(strOnly)))
+
+        val detail = requireNotNull(store.query().sessionDetail(night))
+        assertThat(detail.startAt).isEqualTo(night.atTime(21, 30, 5))
+        val page = store.query().events(EventQuery(night, null, 10))
+        assertThat(page.events.map { it.occurredAt }).containsExactly(night.atTime(22, 30, 5), night.atTime(23, 30, 5))
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isEqualTo(6L)
+    }
+
+    @Test
+    fun `最早的文件滚出后夜起点不变`() {
+        val night = StoreCardFixtures.firstNight()
+        StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
+        StoreCardFixtures.writeMorningPld(cardRoot)
+        val store = SomniPapStore(dbPath, archiveDir)
+        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1, StoreCardFixtures.InventoryOptions(withMorningPld = true)))
+
+        // 次日早间的文件还在卡上,前一晚的文件已滚出:它入库的样本行继续留存
+        val report =
+            store.import(
+                cardRoot,
+                StoreCardFixtures.inventoryOf(
+                    nights = 1,
+                    StoreCardFixtures.InventoryOptions(withoutFirstNightPld = true, withMorningPld = true),
+                ),
+            )
+
+        assertThat(report.sessions[0].action).isEqualTo(ImportAction.UPDATED)
+        assertThat(requireNotNull(store.query().sessionDetail(night)).startAt).isEqualTo(night.atTime(21, 30, 5))
+        // 次日 09:15:00 的样本相对 21:30:05 从 42295 秒起;滚出文件的样本仍从 0 秒起
+        assertThat(scalarLong("SELECT MIN(offset_s) FROM trend_sample")).isEqualTo(0L)
+        assertThat(scalarLong("SELECT MAX(offset_s) FROM trend_sample")).isEqualTo(42299L)
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isEqualTo(9L)
+    }
+
+    @Test
+    fun `夜起点前移时滚出卡外的留存行同步平移`() {
+        val night = StoreCardFixtures.firstNight()
+        writeCardFile("STR.edf", "STR")
+        val base = PldSpec(dataPath(night, "PLD", LocalTime.of(21, 30, 0)), night.atTime(21, 30, 0))
+        val later = PldSpec(dataPath(night, "PLD", LocalTime.of(22, 0, 0)), night.atTime(22, 0, 0))
+        val earlier = PldSpec(dataPath(night, "PLD", LocalTime.of(21, 29, 58)), night.atTime(21, 29, 58))
+        val eve = eveFile(night)
+        listOf(base.path, later.path, earlier.path, eve.path).forEach { writeCardFile(it, it) }
+        val store = SomniPapStore(dbPath, archiveDir)
+        store.import(cardRoot, nightInventory(night, listOf(base, later)))
+
+        // 从旧卡快照补入早 2 秒开始的文件;22:00 的文件与标注文件此时已不在卡上
+        store.import(cardRoot, nightInventory(night, listOf(earlier, base), withEve = false))
+
+        assertThat(requireNotNull(store.query().sessionDetail(night)).startAt).isEqualTo(night.atTime(21, 29, 58))
+        assertThat(minOffsetOf(later.path)).isEqualTo(1802L)
+        assertThat(minOffsetOf(base.path)).isEqualTo(2L)
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isEqualTo(18L)
+        // 滚出卡外的标注文件留下的事件行同样平移:22:30:00 的事件 = 3602 秒
+        assertThat(scalarLong("SELECT MIN(offset_s) FROM respiratory_event")).isEqualTo(3602L)
+    }
+
+    @Test
+    fun `同秒同类事件不阻塞导入`() {
+        val night = StoreCardFixtures.firstNight()
+        writeCardFile("STR.edf", "STR")
+        writeCardFile(dataPath(night, "EVE", EVE_START), "EVE")
+        val inventory = nightInventory(night, emptyList())
+        val session = inventory.sessions[0]
+        val twin = RespiratoryEvent(RespiratoryEventType.HYPOPNEA, night.atTime(22, 30, 0), 5.0)
+        val store = SomniPapStore(dbPath, archiveDir)
+
+        // 清单里出现同秒同类的两条事件(重复标注或亚秒截断都可能造成):照常入库,不让整卡导入失败
+        store.import(cardRoot, inventory.copy(sessions = listOf(session.copy(events = session.events + twin))))
+
+        assertThat(scalarLong("SELECT COUNT(*) FROM respiratory_event")).isEqualTo(3L)
     }
 
     @Test
@@ -310,12 +375,57 @@ class StoreImportTest {
         return CardInventory(DeviceInfo(StoreCardFixtures.SERIAL, "ResMed"), listOf(session), emptyList())
     }
 
-    /* 卡上相对路径:第二段 EVE(时/分可调) */
-    private fun evePath(date: LocalDate, hour: Int, minute: Int): String =
-        "DATALOG/${date.toPlainDateDir()}/${date}_$hour${"%02d".format(minute)}05_EVE.edf"
+    /* 卡上相对路径:DATALOG/<日期目录>/<日期>_<时分秒>_<类型>.edf */
+    private fun dataPath(date: LocalDate, kind: String, time: LocalTime): String =
+        "DATALOG/${date.toPlainDateDir()}/${date}_%02d%02d%02d_$kind.edf".format(time.hour, time.minute, time.second)
+
+    /* 卡上相对路径:EVE 文件(秒位固定为 05) */
+    private fun evePath(date: LocalDate, hour: Int, minute: Int): String = dataPath(date, "EVE", LocalTime.of(hour, minute, 5))
 
     /* 卡上相对路径:更早开始的 PLD(21:00) */
-    private fun earlyPldPath(date: LocalDate): String = "DATALOG/${date.toPlainDateDir()}/${date}_210005_PLD.edf"
+    private fun earlyPldPath(date: LocalDate): String = dataPath(date, "PLD", LocalTime.of(21, 0, 5))
+
+    /* 按文件取最小偏移 */
+    private fun minOffsetOf(relativePath: String): Long = scalarLong(
+        "SELECT MIN(offset_s) FROM trend_sample " +
+            "WHERE file_id = (SELECT id FROM source_file WHERE relative_path = '$relativePath')",
+    )
+
+    /* 单个 PLD 文件在清单里的形态 */
+    private data class PldSpec(val path: String, val startedAt: LocalDateTime, val samples: Int = 6)
+
+    /* 单夜清单:每个 PLD 一条漏气序列;withEve 时带一枚 21:30 的标注文件 */
+    private fun nightInventory(night: LocalDate, plds: List<PldSpec>, withEve: Boolean = true): CardInventory {
+        val files = plds.map { ParsedFile(it.path, FileKind.PLD, it.startedAt, it.samples, false) }
+        val trends = plds.mapIndexed { index, pld -> leakSeries(index, pld) }
+        val session =
+            SessionInventory(
+                session = TherapySession(night),
+                files = if (withEve) files + eveFile(night) else files,
+                summary = null,
+                settings = null,
+                trends = trends,
+                events = if (withEve) nightEvents(night) else emptyList(),
+                unknownLabels = emptyList(),
+            )
+        return CardInventory(DeviceInfo(StoreCardFixtures.SERIAL, "ResMed"), listOf(session), emptyList())
+    }
+
+    /* 标注文件:21:30:00 开始,带两条事件 */
+    private fun eveFile(night: LocalDate): ParsedFile {
+        val startedAt = night.atTime(EVE_START)
+        return ParsedFile(dataPath(night, "EVE", EVE_START), FileKind.EVE, startedAt, 2, false)
+    }
+
+    /* PLD 的漏气序列(样本值带文件序号,便于区分来源) */
+    private fun leakSeries(index: Int, pld: PldSpec): TrendSeries =
+        TrendSeries(TrendChannel.LEAK, pld.startedAt, 2.0, (0 until pld.samples).map { 10.0 * (index + 1) + it })
+
+    /* 夜内两条事件:22:30 阻塞型暂停、23:30 低通气 */
+    private fun nightEvents(night: LocalDate): List<RespiratoryEvent> = listOf(
+        RespiratoryEvent(RespiratoryEventType.OBSTRUCTIVE_APNEA, night.atTime(22, 30, 0), 15.0),
+        RespiratoryEvent(RespiratoryEventType.HYPOPNEA, night.atTime(23, 30, 0), 10.0),
+    )
 
     /* 更早 PLD 的趋势序列 */
     private fun earlyTrends(date: LocalDate): TrendSeries = TrendSeries(
@@ -336,6 +446,11 @@ class StoreImportTest {
     }
 
     private fun LocalDate.toPlainDateDir(): String = toString().replace("-", "")
+
+    private companion object {
+        /* 标注文件的开始时刻 */
+        val EVE_START: LocalTime = LocalTime.of(21, 30)
+    }
 
     /* 标量查询:SQLite 对小整数返回 Integer,统一按 Number 转 Long */
     private fun scalarLong(sql: String): Long = (scalar(sql) as Number).toLong()

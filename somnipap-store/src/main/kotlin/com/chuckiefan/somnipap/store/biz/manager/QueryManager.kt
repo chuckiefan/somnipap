@@ -15,6 +15,7 @@ import com.chuckiefan.somnipap.core.summary.SummaryMetric
 import com.chuckiefan.somnipap.core.trend.TrendChannel
 import com.chuckiefan.somnipap.store.biz.action.DeviceOverviewAction
 import com.chuckiefan.somnipap.store.biz.action.EventListAction
+import com.chuckiefan.somnipap.store.biz.action.IntegrityCheckAction
 import com.chuckiefan.somnipap.store.biz.action.LatestDeviceAction
 import com.chuckiefan.somnipap.store.biz.action.ListSessionsAction
 import com.chuckiefan.somnipap.store.biz.action.PeriodStatsAction
@@ -37,8 +38,17 @@ import java.time.LocalDate
  * 连接按查询打开关闭;读取失败统一翻译为 StoreException。
  */
 class QueryManager(private val database: DatabaseWrapper) : SessionQuery {
-    override fun listSessions(from: LocalDate?, to: LocalDate?, limit: Int): List<SessionListItem> =
-        read { conn -> ListSessionsAction().list(conn, SessionRangeParam(latestDeviceId(conn), from, to, limit.coerceAtLeast(MIN_LIMIT))) }
+    override fun listSessions(from: LocalDate?, to: LocalDate?, limit: Int): List<SessionListItem> = read { conn ->
+        val range =
+            SessionRangeParam(
+                latestDeviceId(conn),
+                from,
+                to,
+                limit.coerceAtLeast(MIN_LIMIT),
+                newestFirst = NEWEST_FIRST,
+            )
+        ListSessionsAction().list(conn, range)
+    }
 
     override fun sessionDetail(date: LocalDate): SessionDetail? = read { conn -> SessionDetailAction().detail(conn, date) }
 
@@ -62,6 +72,9 @@ class QueryManager(private val database: DatabaseWrapper) : SessionQuery {
     /** 未识别标签按夜归组(doctor 报告,不属于 SessionQuery 接口) */
     fun unknownLabels(): List<SessionUnknownLabelsBo> = read { conn -> UnknownLabelsAction().list(conn) }
 
+    /** 数据库完整性问题清单(doctor 报告,不属于 SessionQuery 接口);空表示通过 */
+    fun integrityIssues(): List<String> = read { conn -> IntegrityCheckAction().check(conn) }
+
     /* 查询公共路径:连接开关与异常翻译(StoreException 由内层原样抛出) */
     private fun <T> read(block: (Connection) -> T): T {
         val conn = database.open()
@@ -83,5 +96,8 @@ class QueryManager(private val database: DatabaseWrapper) : SessionQuery {
 
         /* 外部入参的条数下限:负数会绕过截断(SQLite 负 LIMIT 等于不限制) */
         const val MIN_LIMIT = 0
+
+        /* 夜列表是模型的入口,超限时保留最近的夜 */
+        const val NEWEST_FIRST = true
     }
 }

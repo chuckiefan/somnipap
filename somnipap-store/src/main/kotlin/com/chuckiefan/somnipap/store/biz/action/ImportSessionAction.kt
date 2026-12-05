@@ -20,6 +20,7 @@ import com.chuckiefan.somnipap.store.biz.label.TrendColumnCatalog
 import com.chuckiefan.somnipap.store.biz.param.EventBatchParam
 import com.chuckiefan.somnipap.store.biz.param.ImportSessionTargetParam
 import com.chuckiefan.somnipap.store.biz.param.LabelSourceParam
+import com.chuckiefan.somnipap.store.biz.param.OffsetShiftParam
 import com.chuckiefan.somnipap.store.biz.param.SessionCoreParam
 import com.chuckiefan.somnipap.store.biz.service.EventService
 import com.chuckiefan.somnipap.store.biz.service.SessionService
@@ -40,8 +41,11 @@ import java.util.TreeMap
  *
  * 合并规则:DATALOG 文件哈希未变的只保留;新文件与内容变化的文件重写其数据
  * 贡献(趋势与事件按来源 file_id 精确删除重写);源哈希整体一致时跳过该夜;
- * 夜起点变化或文件换了归属夜时按重写处理,保证偏移基准一致。
- * 全部数据行的偏移以夜起点为基准;分钟聚合由 ImportManager 在夜写入后整夜重建。
+ * 文件换了归属夜时按重写处理。
+ *
+ * 夜起点是全部数据行偏移的基准,只前移、不后移:补入更早开始的文件时入卡文件全部重写、
+ * 已滚出卡外的留存行整体平移;最早的文件滚出卡外后起点保持不变,留存行才不会错位。
+ * 分钟聚合由 ImportManager 在夜写入后整夜重建。
  */
 class ImportSessionAction {
     /** 导入单夜,返回该夜结果 */
@@ -70,10 +74,11 @@ class ImportSessionAction {
         )
     }
 
-    /* 装配导入上下文:文件计划、时间跨度与夜行落库 */
+    /* 装配导入上下文:文件计划、留存行对齐、时间跨度与夜行落库 */
     private fun prepareContext(conn: Connection, target: ImportSessionTargetParam, existing: SessionDomain?): ImportContextBo {
         val plan = planFiles(conn, target, existing)
-        val startAt = sessionStart(plan)
+        alignRetainedRows(conn, plan, existing)
+        val startAt = sessionStart(plan, existing)
         val endAt = spanEnd(target, plan, existing)
         val domain = sessionDomain(target, startAt, endAt)
         val sessionId = persistSession(conn, existing, domain)
@@ -84,12 +89,13 @@ class ImportSessionAction {
     /* 文件粒度的合并计划;按(设备, 路径)全局查登记行,处理换夜归属 */
     private fun planFiles(conn: Connection, target: ImportSessionTargetParam, existing: SessionDomain?): SessionFilePlanBo {
         val incoming = target.sessionInventory.files.filter { it.kind != FileKind.STR }
+        val incomingStart = incoming.mapNotNull { it.startedAt }.minOrNull()
+        /* 夜起点前移时留存行的偏移基准失效:入卡文件(含哈希未变的)全部按重写处理 */
+        val basisChanged = existing?.startAt?.let { previous -> incomingStart?.isBefore(previous) } == true
         val dbFiles = registeredFiles(conn, existing)
         val writeTargets = ArrayList<FileWriteTargetBo>()
         val kept = ArrayList<SourceFileDomain>()
         val movedFrom = ArrayList<Long>()
-        /* 夜起点变化时留存行的偏移基准失效,该夜全部文件按重写处理 */
-        val basisChanged = existing != null && existing.startAt != incomingStart(incoming)
         incoming.forEach { file ->
             val row = SourceFileService().findByPath(conn, target.deviceId, file.path)
             when {
@@ -106,7 +112,7 @@ class ImportSessionAction {
             }
         }
         val agedOut = dbFiles.count { db -> incoming.none { it.path == db.relativePath } }
-        return SessionFilePlanBo(writeTargets, kept, agedOut, movedFrom.distinct())
+        return SessionFilePlanBo(writeTargets, kept, agedOut, movedFrom.distinct(), basisChanged, incomingStart)
     }
 
     /* 既有夜的已登记文件(新夜为空表) */
@@ -116,13 +122,23 @@ class ImportSessionAction {
         SourceFileService().findBySession(conn, requireNotNull(existing.id) { "既有夜缺少主键" })
     }
 
-    /* 本轮入卡文件开始时刻的最早值(夜起点的候选基准) */
-    private fun incomingStart(incoming: List<ParsedFile>): LocalDateTime? = incoming.mapNotNull { it.startedAt }.minOrNull()
+    /* 夜起点:入卡文件与既有起点中的最早值。库内留存行的偏移都以它为基准,所以起点只前移不后移 */
+    private fun sessionStart(plan: SessionFilePlanBo, existing: SessionDomain?): LocalDateTime? {
+        val incoming = plan.writeTargets.mapNotNull { it.file.startedAt } + plan.keptFiles.mapNotNull { it.startedAt }
+        return (incoming + listOfNotNull(existing?.startAt)).minOrNull()
+    }
 
-    /* 夜起点:计划内新文件与留存文件开始时刻的最早值 */
-    private fun sessionStart(plan: SessionFilePlanBo): LocalDateTime? {
-        val starts = plan.writeTargets.mapNotNull { it.file.startedAt } + plan.keptFiles.mapNotNull { it.startedAt }
-        return starts.minOrNull()
+    /* 夜起点前移:已滚出卡外、无法重新解析的留存行按新旧起点之差整体平移(入卡文件随后重写) */
+    private fun alignRetainedRows(conn: Connection, plan: SessionFilePlanBo, existing: SessionDomain?) {
+        if (!plan.basisChanged || existing == null) {
+            return
+        }
+        val previous = requireNotNull(existing.startAt) { "既有夜缺少起点: ${existing.sessionDate}" }
+        val newStart = requireNotNull(plan.incomingStart) { "入卡文件缺少开始时刻" }
+        val sessionId = requireNotNull(existing.id) { "既有夜缺少主键: ${existing.sessionDate}" }
+        val shift = OffsetShiftParam(sessionId, Duration.between(newStart, previous).seconds)
+        TrendSampleService().shiftOffsets(conn, shift)
+        EventService().shiftOffsets(conn, shift)
     }
 
     /* 夜终点:本轮样本与事件覆盖的最晚时刻;有留存的旧数据时并入既有终点 */

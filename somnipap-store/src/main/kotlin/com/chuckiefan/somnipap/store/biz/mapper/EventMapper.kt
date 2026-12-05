@@ -6,8 +6,10 @@ import com.chuckiefan.somnipap.store.biz.getDoubleOrNull
 import com.chuckiefan.somnipap.store.biz.getStringOrNull
 import com.chuckiefan.somnipap.store.biz.param.EventBatchParam
 import com.chuckiefan.somnipap.store.biz.param.EventListParam
+import com.chuckiefan.somnipap.store.biz.param.OffsetShiftParam
 import com.chuckiefan.somnipap.store.biz.setDoubleOrNull
 import com.chuckiefan.somnipap.store.biz.setStringOrNull
+import com.chuckiefan.somnipap.store.biz.shiftOffsets
 import com.chuckiefan.somnipap.store.biz.translateSql
 import java.sql.Connection
 import java.sql.PreparedStatement
@@ -27,6 +29,9 @@ class EventMapper {
             throw translateSql("respiratory_event 按文件删除", e)
         }
     }
+
+    /** 整夜平移偏移(夜起点前移时对齐留存行) */
+    fun shiftOffsets(conn: Connection, shift: OffsetShiftParam) = conn.shiftOffsets("respiratory_event", shift)
 
     /** 按夜列出事件(类型过滤可省,偏移升序,SQL 端 LIMIT/OFFSET 截断) */
     fun listBySession(conn: Connection, param: EventListParam): List<EventDomain> = try {

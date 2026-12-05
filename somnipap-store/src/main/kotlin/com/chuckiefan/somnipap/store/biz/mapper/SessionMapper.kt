@@ -52,10 +52,11 @@ class SessionMapper {
         throw translateSql("session 最新夜查询", e)
     }
 
-    /** 范围查询夜列表(日期升序,limit 截断) */
+    /** 范围查询夜列表(limit 截断):默认日期升序;newestFirst 时取最近的夜,按日期降序返回 */
     fun listByRange(conn: Connection, param: SessionRangeParam): List<SessionDomain> {
         val filter = rangeFilter(param)
-        val sql = "SELECT $COLUMNS FROM session WHERE ${filter.clauses.joinToString(" AND ")} ORDER BY session_date ASC LIMIT ?"
+        val order = if (param.newestFirst) "DESC" else "ASC"
+        val sql = "SELECT $COLUMNS FROM session WHERE ${filter.clauses.joinToString(" AND ")} ORDER BY session_date $order LIMIT ?"
         try {
             conn.prepareStatement(sql).use { statement ->
                 filter.arguments.forEachIndexed { index, argument -> statement.setString(index + 1, argument) }
