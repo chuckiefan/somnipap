@@ -1,8 +1,5 @@
 # 依赖版本统一登记。脚手架阶段(阶段 0)只使用工具链相关条目;
 # 带"阶段 N"注释的条目为坐标已核实、按实施计划接入的预登记。
-#
-# 例外:edflib-java 不在 Maven Central,不走版本目录,
-# 以 vendored jar 接入(阶段 1),见 vendor/edflib-java/README.md。
 
 [versions]
 kotlin = "2.2.0"

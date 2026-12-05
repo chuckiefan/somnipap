@@ -101,4 +101,15 @@ class EdfFileReaderErrorTest {
         assertThatThrownBy { reader.samples(0).firstOrNull() }.isInstanceOf(IllegalStateException::class.java)
         reader.close()
     }
+
+    @Test
+    fun `打开数据区截断的文件抛出 EdfReadException`() {
+        val file = tempDir.resolve("cut.edf")
+        TestFixtures.writePlainEdf(file)
+        Files.write(file, Files.readAllBytes(file).copyOf(800))
+
+        assertThatThrownBy { EdfFileReader.open(file) }
+            .isInstanceOf(EdfReadException::class.java)
+            .hasMessageContaining("数据区截断")
+    }
 }
