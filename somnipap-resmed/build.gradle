@@ -8,3 +8,12 @@ dependencies {
     testImplementation(testFixtures(project(':somnipap-edf')))
     testFixturesImplementation(testFixtures(project(':somnipap-edf')))
 }
+
+tasks.withType(Test).configureEach {
+    // 真实卡验证入口:卡根目录经系统属性传入,缺省时 RealCardValidationTest 自动跳过。
+    // 用法:./gradlew :somnipap-resmed:test -Dsomnipap.card=<卡根目录>
+    def card = System.getProperty('somnipap.card')
+    if (card != null) {
+        systemProperty 'somnipap.card', card
+    }
+}
