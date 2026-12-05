@@ -10,4 +10,6 @@ data class TrendSeries(
     val sampleIntervalSeconds: Double,
     /** 采样值(物理单位:压力厘米水柱、漏气升/分、潮气量毫升等) */
     val samples: List<Double>,
+    /** 来源数据文件的卡上相对路径 */
+    val sourcePath: String = "",
 )

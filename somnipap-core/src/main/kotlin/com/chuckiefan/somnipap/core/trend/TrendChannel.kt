@@ -40,8 +40,8 @@ enum class TrendChannel(
     /** 面罩压力(厘米水柱) */
     MASK_PRESSURE("cmH2O"),
 
-    /** 流量波形(单位待真实样本实测确认) */
-    FLOW(null),
+    /** 流量波形(升/秒) */
+    FLOW("L/s"),
 
     /** 血氧饱和度(百分比) */
     SPO2("%"),
