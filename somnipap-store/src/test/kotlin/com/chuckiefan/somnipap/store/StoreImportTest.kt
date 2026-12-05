@@ -149,11 +149,11 @@ class StoreImportTest {
         val store = SomniPapStore(dbPath, archiveDir)
         store.import(cardRoot, twoEveInventory(night, eve2Events = 1))
 
-        // 第二轮只改 EVE-2(多一条事件),EVE-1 内容未变被保留
+        /* 第二轮只改 EVE-2(多一条事件),EVE-1 内容未变被保留 */
         writeCardFile(evePath(night, 23, 0), "EVE-2-changed")
         store.import(cardRoot, twoEveInventory(night, eve2Events = 2))
 
-        // 留存窗口(21:30 锚点)的事件不得被错挂到重写的 EVE-2 上再次插入
+        /* 留存窗口(21:30 锚点)的事件不得被错挂到重写的 EVE-2 上再次插入 */
         assertThat(scalarLong("SELECT COUNT(*) FROM respiratory_event")).isEqualTo(3L)
         assertThat(
             scalarLong("SELECT COUNT(*) FROM (SELECT DISTINCT session_id, file_id, offset_s, type FROM respiratory_event)"),
@@ -166,7 +166,7 @@ class StoreImportTest {
         val store = SomniPapStore(dbPath, archiveDir)
         store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1))
 
-        // 补入更早开始的 PLD(21:00),夜起点从 21:30 前移到 21:00
+        /* 补入更早开始的 PLD(21:00),夜起点从 21:30 前移到 21:00 */
         val night = StoreCardFixtures.firstNight()
         val earlyPath = earlyPldPath(night)
         writeCardFile(earlyPath, "PLD-early")
@@ -180,11 +180,11 @@ class StoreImportTest {
         )
 
         assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isEqualTo(12L)
-        // 21:00 基准:新文件样本从 0 秒起,旧文件样本整体后移 1800 秒
+        /* 21:00 基准:新文件样本从 0 秒起,旧文件样本整体后移 1800 秒 */
         assertThat(scalarLong("SELECT MIN(offset_s) FROM trend_sample")).isEqualTo(0L)
         assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample WHERE offset_s < 1800")).isEqualTo(6L)
         assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample WHERE offset_s >= 1800")).isEqualTo(6L)
-        // 事件偏移同步按新基准:22:30:05 的事件 = 5405 秒
+        /* 事件偏移同步按新基准:22:30:05 的事件 = 5405 秒 */
         assertThat(scalarLong("SELECT DISTINCT offset_s FROM respiratory_event WHERE type = 'OBSTRUCTIVE_APNEA'")).isEqualTo(5405L)
     }
 
@@ -195,7 +195,7 @@ class StoreImportTest {
         val store = SomniPapStore(dbPath, archiveDir)
         store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1))
 
-        // 一个月后:该夜的 PLD/EVE 已被设备清除,STR 仍有这一日的记录
+        /* 一个月后:该夜的 PLD/EVE 已被设备清除,STR 仍有这一日的记录 */
         val inventory = StoreCardFixtures.inventoryOf(nights = 1)
         val strOnly = inventory.sessions[0].let { it.copy(files = emptyList(), trends = emptyList(), events = emptyList()) }
         store.import(cardRoot, inventory.copy(sessions = listOf(strOnly)))
@@ -215,7 +215,7 @@ class StoreImportTest {
         val store = SomniPapStore(dbPath, archiveDir)
         store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1, StoreCardFixtures.InventoryOptions(withMorningPld = true)))
 
-        // 次日早间的文件还在卡上,前一晚的文件已滚出:它入库的样本行继续留存
+        /* 次日早间的文件还在卡上,前一晚的文件已滚出:它入库的样本行继续留存 */
         val report =
             store.import(
                 cardRoot,
@@ -227,7 +227,7 @@ class StoreImportTest {
 
         assertThat(report.sessions[0].action).isEqualTo(ImportAction.UPDATED)
         assertThat(requireNotNull(store.query().sessionDetail(night)).startAt).isEqualTo(night.atTime(21, 30, 5))
-        // 次日 09:15:00 的样本相对 21:30:05 从 42295 秒起;滚出文件的样本仍从 0 秒起
+        /* 次日 09:15:00 的样本相对 21:30:05 从 42295 秒起;滚出文件的样本仍从 0 秒起 */
         assertThat(scalarLong("SELECT MIN(offset_s) FROM trend_sample")).isEqualTo(0L)
         assertThat(scalarLong("SELECT MAX(offset_s) FROM trend_sample")).isEqualTo(42299L)
         assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isEqualTo(9L)
@@ -245,14 +245,14 @@ class StoreImportTest {
         val store = SomniPapStore(dbPath, archiveDir)
         store.import(cardRoot, nightInventory(night, listOf(base, later)))
 
-        // 从旧卡快照补入早 2 秒开始的文件;22:00 的文件与标注文件此时已不在卡上
+        /* 从旧卡快照补入早 2 秒开始的文件;22:00 的文件与标注文件此时已不在卡上 */
         store.import(cardRoot, nightInventory(night, listOf(earlier, base), withEve = false))
 
         assertThat(requireNotNull(store.query().sessionDetail(night)).startAt).isEqualTo(night.atTime(21, 29, 58))
         assertThat(minOffsetOf(later.path)).isEqualTo(1802L)
         assertThat(minOffsetOf(base.path)).isEqualTo(2L)
         assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isEqualTo(18L)
-        // 滚出卡外的标注文件留下的事件行同样平移:22:30:00 的事件 = 3602 秒
+        /* 滚出卡外的标注文件留下的事件行同样平移:22:30:00 的事件 = 3602 秒 */
         assertThat(scalarLong("SELECT MIN(offset_s) FROM respiratory_event")).isEqualTo(3602L)
     }
 
@@ -266,7 +266,7 @@ class StoreImportTest {
         val twin = RespiratoryEvent(RespiratoryEventType.HYPOPNEA, night.atTime(22, 30, 0), 5.0)
         val store = SomniPapStore(dbPath, archiveDir)
 
-        // 清单里出现同秒同类的两条事件(重复标注或亚秒截断都可能造成):照常入库,不让整卡导入失败
+        /* 清单里出现同秒同类的两条事件(重复标注或亚秒截断都可能造成):照常入库,不让整卡导入失败 */
         store.import(cardRoot, inventory.copy(sessions = listOf(session.copy(events = session.events + twin))))
 
         assertThat(scalarLong("SELECT COUNT(*) FROM respiratory_event")).isEqualTo(3L)
@@ -278,7 +278,7 @@ class StoreImportTest {
         val store = SomniPapStore(dbPath, archiveDir)
         store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1))
 
-        // 同一文件路径改归次日夜(正午切分边界变化的模拟)
+        /* 同一文件路径改归次日夜(正午切分边界变化的模拟) */
         val inventory = StoreCardFixtures.inventoryOf(nights = 1)
         val base = inventory.sessions[0]
         val moved =

@@ -18,7 +18,7 @@ class ListSessionsToolAction(private val query: SessionQuery) : ToolAction {
                 "limit",
                 McpArgsFactory.IntBounds(McpLimits.SESSIONS_DEFAULT_LIMIT, McpLimits.SESSIONS_MAX_LIMIT),
             )
-        // 多取一行判断是否还有更早的夜(升序输出下它排在首位),省掉第二次查询
+        /* 多取一行判断是否还有更早的夜(升序输出下它排在首位),省掉第二次查询 */
         val rows = query.listSessions(from, to, limit + PROBE_ROWS)
         return McpResponseFactory.ok(payload(rows.takeLast(limit), rows.size > limit, limit))
     }

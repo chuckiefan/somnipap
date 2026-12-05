@@ -42,7 +42,7 @@ class StoreQueryTest {
         assertThat(nights[0].durationMinutes).isEqualTo(420.0)
         assertThat(nights[1].ahi).isEqualTo(5.5)
 
-        // limit 截断时保留最近的夜
+        /* limit 截断时保留最近的夜 */
         assertThat(query.listSessions(null, null, 1).map { it.sessionDate }).containsExactly(firstNight.plusDays(1))
         assertThat(query.listSessions(firstNight, firstNight, 10)).hasSize(1)
         assertThat(query.listSessions(firstNight.plusDays(5), null, 10)).isEmpty()

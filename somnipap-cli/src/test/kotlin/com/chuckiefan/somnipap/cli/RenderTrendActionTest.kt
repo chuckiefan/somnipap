@@ -12,7 +12,7 @@ import java.time.LocalDate
 class RenderTrendActionTest {
     @Test
     fun `午夜后的时刻标注次日`() {
-        // 5 分钟一格共 150 格:第 144 格是次日 00:00
+        /* 5 分钟一格共 150 格:第 144 格是次日 00:00 */
         val series = TrendPointSeries(TrendChannel.LEAK, BUCKETS, List(BUCKETS) { 10.0 })
         val set = TrendSeriesSet(LocalDate.of(2026, 11, 30), 5, listOf(series))
 
