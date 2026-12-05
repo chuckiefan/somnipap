@@ -9,19 +9,17 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
-/** 门面构造即完成建库迁移:V1 全部表存在,重复打开幂等,归档目录就绪 */
+/** 门面构造即完成建库迁移:V1 全部表存在,重复打开幂等;归档目录由导入请求负责 */
 class StoreMigrationTest {
     @TempDir
     lateinit var tempDir: Path
 
     @Test
-    fun `首次构造建出 V1 全部表且归档目录就绪`() {
+    fun `首次构造建出 V1 全部表`() {
         val db = tempDir.resolve("nested/somnipap.db")
-        val archive = tempDir.resolve("archive")
 
-        SomniPapStore(db, archive)
+        SomniPapStore(db)
 
-        assertThat(archive).exists()
         tableNames(db).let { tables ->
             EXPECTED_TABLES.forEach { assertThat(tables).contains(it) }
         }
@@ -30,10 +28,9 @@ class StoreMigrationTest {
     @Test
     fun `重复构造幂等不报版本冲突`() {
         val db = tempDir.resolve("somnipap.db")
-        val archive = tempDir.resolve("archive")
 
-        SomniPapStore(db, archive)
-        SomniPapStore(db, archive)
+        SomniPapStore(db)
+        SomniPapStore(db)
 
         assertThat(tableNames(db)).contains("flyway_schema_history")
     }
@@ -41,7 +38,7 @@ class StoreMigrationTest {
     @Test
     fun `结构脚本与建库时不一致时给出修复路径`() {
         val db = tempDir.resolve("somnipap.db")
-        SomniPapStore(db, tempDir.resolve("archive"))
+        SomniPapStore(db)
 
         /* 模拟库由另一份结构脚本建出:改写版本表里记录的校验和 */
         java.sql.DriverManager.getConnection("jdbc:sqlite:${db.toAbsolutePath()}").use { connection ->

@@ -16,9 +16,10 @@ import com.chuckiefan.somnipap.store.biz.bo.SessionOutcomeBo
 import com.chuckiefan.somnipap.store.biz.domain.DeviceDomain
 import com.chuckiefan.somnipap.store.biz.exceptions.StoreException
 import com.chuckiefan.somnipap.store.biz.param.HashInputParam
-import com.chuckiefan.somnipap.store.biz.param.ImportParam
+import com.chuckiefan.somnipap.store.biz.param.ImportReq
 import com.chuckiefan.somnipap.store.biz.param.ImportSessionTargetParam
 import com.chuckiefan.somnipap.store.biz.param.ImportStrTargetParam
+import com.chuckiefan.somnipap.store.biz.wrapper.ArchiveWriterWrapper
 import com.chuckiefan.somnipap.store.biz.wrapper.DatabaseWrapper
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
@@ -28,7 +29,7 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 
 /**
- * 全卡导入编排:设备建档、STR 登记归档、逐夜幂等导入,单事务提交。
+ * 全卡导入编排:归档目录就绪、设备建档、STR 登记归档、逐夜幂等导入,单事务提交。
  * 任一夜失败整体回滚,库保持导入前状态。
  */
 class ImportManager(private val database: DatabaseWrapper) {
@@ -39,10 +40,11 @@ class ImportManager(private val database: DatabaseWrapper) {
     private val minuteAction = AggregateMinuteAction()
 
     /** 导入全卡清单,返回逐夜结果报告 */
-    fun import(param: ImportParam): ImportReportBo {
+    fun import(request: ImportReq): ImportReportBo {
+        archive(request).createRoot()
         val conn = database.open()
         try {
-            val report = importAll(ImportRun(conn, param, LocalDateTime.now()))
+            val report = importAll(ImportRun(conn, request, LocalDateTime.now()))
             conn.commit()
             return report
         } catch (e: Exception) {
@@ -55,7 +57,7 @@ class ImportManager(private val database: DatabaseWrapper) {
 
     /* 事务主体:入口消毒 → 设备建档 → STR 登记归档 → 逐夜导入 → 分钟聚合重建 → 刷新最近导入时刻 */
     private fun importAll(run: ImportRun): ImportReportBo {
-        val inventory = sanitize(run.param.inventory)
+        val inventory = sanitize(run.request.inventory)
         val device = deviceAction.upsert(run.conn, identityOf(inventory), run.at)
         strAction.import(strTarget(run, device.id, device.serial))
         val outcomes = inventory.sessions.map { session -> importSession(run, device, session) }
@@ -74,19 +76,25 @@ class ImportManager(private val database: DatabaseWrapper) {
         sessionIds.forEach { sessionId -> minuteAction.rebuild(run.conn, sessionId) }
     }
 
-    /* 入口消毒:序列号白名单校验;相对路径规范化,阻断路径逃逸、空路径与等价路径多键 */
+    /* 入口消毒:序列号白名单校验;文件、标签来源与趋势/事件的来源路径规范化,阻断路径逃逸、空路径与等价路径多键;
+     * 趋势与事件的来源路径空缺(旧适配层未填)时留空放行,由该夜的来源校验决定是否可导 */
     private fun sanitize(inventory: CardInventory): CardInventory {
         validateSerial(inventory.device.serialNumber)
         return inventory.copy(
             sessions =
             inventory.sessions.map { session ->
-                session.copy(
-                    files = rejectDuplicatePaths(session.files.map { it.copy(path = normalizePath(it.path)) }),
-                    unknownLabels = session.unknownLabels.map { it.copy(sourceFile = normalizePath(it.sourceFile)) },
-                )
+                sanitizedSession(session)
             },
         )
     }
+
+    /* 单夜消毒:文件路径、标签来源路径与趋势/事件的来源路径 */
+    private fun sanitizedSession(session: SessionInventory): SessionInventory = session.copy(
+        files = rejectDuplicatePaths(session.files.map { it.copy(path = normalizePath(it.path)) }),
+        unknownLabels = session.unknownLabels.map { it.copy(sourceFile = normalizePath(it.sourceFile)) },
+        trends = session.trends.map { it.copy(sourcePath = normalizeAttribution(it.sourcePath)) },
+        events = session.events.map { it.copy(sourcePath = normalizeAttribution(it.sourcePath)) },
+    )
 
     /* 序列号只允许字母数字与有限符号(会进入归档目录名) */
     private fun validateSerial(serial: String) {
@@ -127,10 +135,13 @@ class ImportManager(private val database: DatabaseWrapper) {
         return normalized.toString()
     }
 
+    /* 来源路径规范化:空缺留空放行,非空时与文件路径做同样的规范化 */
+    private fun normalizeAttribution(raw: String): String = if (raw.isBlank()) raw else normalizePath(raw)
+
     /* 单夜:计算源指纹后交给导入 action(跳过与合并由 action 判定) */
     private fun importSession(run: ImportRun, device: DeviceDomain, session: SessionInventory): SessionOutcomeBo {
         val files = session.files.filter { it.kind != FileKind.STR }
-        val hash = hashAction.hash(HashInputParam(run.param.cardRoot, files, session.summary, session.settings))
+        val hash = hashAction.hash(HashInputParam(run.request.cardRoot, files, session.summary, session.settings))
         val target =
             ImportSessionTargetParam(
                 connection = run.conn,
@@ -139,11 +150,12 @@ class ImportManager(private val database: DatabaseWrapper) {
                 sessionInventory = session,
                 fileHashes = hash.fileHashes,
                 sourceHash = hash.sourceHash,
-                cardRoot = run.param.cardRoot,
-                archiveDir = run.param.archiveDir,
+                cardRoot = run.request.cardRoot,
+                archiveDir = run.request.archiveDir,
                 utcOffset = OffsetDateTime.now().offset.toString(),
                 importedAt = run.at,
-                force = run.param.force,
+                force = run.request.force,
+                sampleLoader = run.request.sampleLoader,
             )
         return sessionAction.import(target)
     }
@@ -160,8 +172,8 @@ class ImportManager(private val database: DatabaseWrapper) {
     private fun strTarget(run: ImportRun, deviceId: Long, serial: String): ImportStrTargetParam = ImportStrTargetParam(
         connection = run.conn,
         deviceId = deviceId,
-        cardRoot = run.param.cardRoot,
-        archiveDir = run.param.archiveDir,
+        cardRoot = run.request.cardRoot,
+        archiveDir = run.request.archiveDir,
         serial = serial,
         importedAt = run.at,
     )
@@ -169,11 +181,14 @@ class ImportManager(private val database: DatabaseWrapper) {
     /* 异常翻译:StoreException 原样抛出,其余包进 StoreException */
     private fun translated(e: Exception): StoreException = if (e is StoreException) e else StoreException("导入失败,已回滚: ${e.message}", e)
 
+    /* 归档写入封装(目录创建与复制的实现所在) */
+    private fun archive(request: ImportReq) = ArchiveWriterWrapper(request.cardRoot, request.archiveDir)
+
     private companion object {
         /* 序列号白名单:进入归档目录名的值必须完全匹配 */
         val SERIAL_PATTERN = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,62}")
     }
 
     /* 一次导入运行的过程数据 */
-    private data class ImportRun(val conn: Connection, val param: ImportParam, val at: LocalDateTime)
+    private data class ImportRun(val conn: Connection, val request: ImportReq, val at: LocalDateTime)
 }

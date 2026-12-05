@@ -1,6 +1,5 @@
 package com.chuckiefan.somnipap.store.biz.action
 
-import com.chuckiefan.somnipap.core.event.RespiratoryEvent
 import com.chuckiefan.somnipap.core.inventory.FileKind
 import com.chuckiefan.somnipap.core.inventory.ParsedFile
 import com.chuckiefan.somnipap.core.trend.TrendChannel
@@ -44,6 +43,9 @@ import java.util.TreeMap
  * 贡献(趋势与事件按来源 file_id 精确删除重写);源哈希整体一致时跳过该夜;
  * 文件换了归属夜时按重写处理。
  *
+ * 趋势序列与事件按来源文件路径归属到文件:登记行的通道与采样率、样本行、
+ * 事件行都只取来源路径等于本文件路径的序列与事件。
+ *
  * 夜起点是全部数据行偏移的基准,只前移、不后移:补入更早开始的文件时入卡文件全部重写、
  * 已滚出卡外的留存行整体平移;最早的文件滚出卡外后起点保持不变,留存行才不会错位。
  * 分钟聚合由 ImportManager 在夜写入后整夜重建。
@@ -51,6 +53,7 @@ import java.util.TreeMap
 class ImportSessionAction {
     /** 导入单夜,返回该夜结果 */
     fun import(target: ImportSessionTargetParam): SessionOutcomeBo {
+        rejectForeignSources(target)
         val conn = target.connection
         val date = target.sessionInventory.session.sessionDate
         val existing = SessionService().findByDate(conn, target.deviceId, date)
@@ -60,6 +63,19 @@ class ImportSessionAction {
         val ctx = prepareContext(conn, target, existing)
         writeChildren(conn, ctx)
         return outcomeOf(conn, ctx)
+    }
+
+    /* 来源文件校验:趋势与事件的来源路径必须在该夜的文件清单里,适配层错位时不把错位的样本写进库;
+     * 来源路径空缺(旧适配层未填)时放行 */
+    private fun rejectForeignSources(target: ImportSessionTargetParam) {
+        val paths = target.sessionInventory.files.map { it.path }.toSet()
+        val foreign =
+            (target.sessionInventory.trends.map { it.sourcePath } + target.sessionInventory.events.map { it.sourcePath })
+                .filter { it.isNotBlank() && !paths.contains(it) }
+                .distinct()
+        if (foreign.isNotEmpty()) {
+            throw StoreException("趋势或事件的来源文件不在该夜的文件清单里: ${foreign.joinToString(",")}")
+        }
     }
 
     /* 源哈希未变:不写任何数据,只回报统计 */
@@ -214,7 +230,7 @@ class ImportSessionAction {
     /* 单个文件:登记行落库、归档复制与数据贡献重写 */
     private fun writeFile(conn: Connection, ctx: ImportContextBo, writeTarget: FileWriteTargetBo) {
         val written = registerFile(conn, ctx, writeTarget)
-        val bytes = card(ctx.target).readBytes(written.file.path).size.toLong()
+        val bytes = card(ctx.target).size(written.file.path)
         archive(ctx.target).copyWithCrc(written.file.path, archivePath(ctx.target, written.file), bytes)
         replaceLabels(conn, ctx, written.file.path)
         when (written.file.kind) {
@@ -230,7 +246,7 @@ class ImportSessionAction {
             TrendSampleService().deleteByFile(conn, existingId)
             EventService().deleteByFile(conn, existingId)
         }
-        val bytes = card(ctx.target).readBytes(writeTarget.file.path).size.toLong()
+        val bytes = card(ctx.target).size(writeTarget.file.path)
         val domain = fileDomain(ctx, writeTarget, bytes)
         val fileId =
             if (existingId != null) {
@@ -271,9 +287,9 @@ class ImportSessionAction {
         TrendSampleService().insertBatch(conn, ctx.sessionId, sampleRows(ctx, written))
     }
 
-    /* 标注文件的事件落库:事件按标注文件窗口归属 */
+    /* 标注文件的事件落库:只取来源路径等于本文件路径的事件 */
     private fun writeEvents(conn: Connection, ctx: ImportContextBo, written: WrittenFile) {
-        val attributed = ctx.target.sessionInventory.events.filter { attributionPath(ctx, it) == written.file.path }
+        val attributed = ctx.target.sessionInventory.events.filter { it.sourcePath == written.file.path }
         val rows =
             attributed.map { event ->
                 EventDomain(
@@ -321,28 +337,28 @@ class ImportSessionAction {
         movedFromSessions = ctx.plan.movedFromSessions,
     )
 
-    /* 单文件的样本行:同起始时刻的通道序列按偏移合并成行 */
+    /* 单文件的样本行:来源路径等于本文件的通道序列按偏移合并成行 */
     private fun sampleRows(ctx: ImportContextBo, written: WrittenFile): List<TrendSampleDomain> {
-        val sessionStart = requireNotNull(ctx.startAt) { "夜起点缺失: ${written.file.path}" }
+        /* 夜起点是样本偏移的基准,缺了直接失败 */
+        requireNotNull(ctx.startAt) { "夜起点缺失: ${written.file.path}" }
         val series =
             ctx.target.sessionInventory.trends.filter {
-                it.startedAt.equals(written.file.startedAt) && it.channel in TrendColumnCatalog.sampleColumns
+                it.sourcePath == written.file.path && it.channel in TrendColumnCatalog.sampleColumns
             }
         val byOffset = TreeMap<Long, MutableMap<TrendChannel, Double>>()
-        series.forEach { channelSeries -> collectSeries(sessionStart, channelSeries, byOffset) }
+        series.forEach { channelSeries -> collectSeries(ctx, channelSeries, byOffset) }
         return byOffset.map { (offset, channels) -> sampleRow(written.fileId, offset, channels) }
     }
 
-    /* 单通道序列收集到偏移表 */
-    private fun collectSeries(
-        sessionStart: LocalDateTime,
-        series: TrendSeries,
-        byOffset: TreeMap<Long, MutableMap<TrendChannel, Double>>,
-    ) {
+    /* 单通道序列收集到偏移表:样本经加载函数现读,null 或非有限值跳过,不产生空行 */
+    private fun collectSeries(ctx: ImportContextBo, series: TrendSeries, byOffset: TreeMap<Long, MutableMap<TrendChannel, Double>>) {
+        val sessionStart = requireNotNull(ctx.startAt) { "夜起点缺失: ${series.sourcePath}" }
         val base = Duration.between(sessionStart, series.startedAt).toMillis() / MILLIS_PER_SECOND
-        series.samples.forEachIndexed { index, value ->
-            val offset = Math.round(base + index * series.sampleIntervalSeconds)
-            byOffset.getOrPut(offset) { LinkedHashMap() }[series.channel] = value
+        ctx.target.sampleLoader(series).forEachIndexed { index, value ->
+            if (value != null && value.isFinite()) {
+                val offset = Math.round(base + index * series.sampleIntervalSeconds)
+                byOffset.getOrPut(offset) { LinkedHashMap() }[series.channel] = value
+            }
         }
     }
 
@@ -362,30 +378,6 @@ class ImportSessionAction {
         maskPressure = channels[TrendChannel.MASK_PRESSURE],
     )
 
-    /* 事件归属的标注文件路径:开始时刻不晚于事件时刻的最近标注文件(含留存文件,避免留存窗口内事件被错挂到重写文件);
-     * 缺失锚点(事件早于全部标注文件)时回退最早的一个 */
-    private fun attributionPath(ctx: ImportContextBo, event: RespiratoryEvent): String? {
-        val candidates = annotationCandidates(ctx)
-        if (candidates.isEmpty()) {
-            return null
-        }
-        val anchored = candidates.lastOrNull { it.startedAt != null && !it.startedAt.isAfter(event.occurredAt) }
-        return (anchored ?: candidates.first()).path
-    }
-
-    /* 本轮该夜全部标注文件(重写 + 留存),按开始时刻升序 */
-    private fun annotationCandidates(ctx: ImportContextBo): List<AnnotationCandidate> {
-        val rewritten =
-            ctx.plan.writeTargets
-                .filter { it.file.kind == FileKind.EVE || it.file.kind == FileKind.CSL }
-                .map { AnnotationCandidate(it.file.startedAt, it.file.path) }
-        val kept =
-            ctx.plan.keptFiles
-                .filter { it.kind == FileKind.EVE || it.kind == FileKind.CSL }
-                .map { AnnotationCandidate(it.startedAt, it.relativePath) }
-        return (rewritten + kept).sortedWith(compareBy({ it.startedAt == null }, { it.startedAt }))
-    }
-
     /* 事件的夜内偏移(秒) */
     private fun offsetSeconds(ctx: ImportContextBo, occurredAt: LocalDateTime): Long {
         val sessionStart = requireNotNull(ctx.startAt) { "夜起点缺失,无法定位事件: $occurredAt" }
@@ -404,20 +396,20 @@ class ImportSessionAction {
         return Duration.between(startAt, endAt).toSeconds() / SECONDS_PER_MINUTE
     }
 
-    /* 采样率:该文件首个趋势序列的间隔换算 */
+    /* 采样率:该文件来源序列的间隔换算 */
     private fun sampleRateHz(target: ImportSessionTargetParam, file: ParsedFile): Double? {
-        val series = target.sessionInventory.trends.firstOrNull { it.startedAt.equals(file.startedAt) } ?: return null
+        val series = target.sessionInventory.trends.firstOrNull { it.sourcePath == file.path } ?: return null
         if (series.sampleIntervalSeconds <= 0.0) {
             return null
         }
         return SECONDS_PER_SAMPLE_UNIT / series.sampleIntervalSeconds
     }
 
-    /* 登记行的通道清单:该文件参与装配的通道名(逗号分隔) */
+    /* 登记行的通道清单:该文件来源序列的通道名(逗号分隔) */
     private fun channelsOf(target: ImportSessionTargetParam, file: ParsedFile): String? {
         val names =
             target.sessionInventory.trends
-                .filter { it.startedAt.equals(file.startedAt) }
+                .filter { it.sourcePath == file.path }
                 .map { it.channel.name }
                 .distinct()
         return names.takeIf { it.isNotEmpty() }?.joinToString(",")
@@ -447,9 +439,6 @@ class ImportSessionAction {
 
     /* 已写入的文件与其登记主键 */
     private data class WrittenFile(val file: ParsedFile, val fileId: Long)
-
-    /* 事件归属候选:标注文件的时刻与路径 */
-    private data class AnnotationCandidate(val startedAt: LocalDateTime?, val path: String)
 
     private companion object {
         const val MILLIS_PER_SECOND = 1000.0

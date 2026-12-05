@@ -8,6 +8,7 @@ import com.chuckiefan.somnipap.core.query.EventQuery
 import com.chuckiefan.somnipap.core.summary.SummaryMetric
 import com.chuckiefan.somnipap.core.trend.TrendChannel
 import com.chuckiefan.somnipap.store.api.sdk.SomniPapStore
+import com.chuckiefan.somnipap.store.biz.param.ImportReq
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.Test
@@ -23,15 +24,33 @@ class StoreQueryTest {
     private val firstNight: LocalDate
         get() = StoreCardFixtures.firstNight()
 
-    private fun store(): SomniPapStore = SomniPapStore(tempDir.resolve("somnipap.db"), tempDir.resolve("archive"))
+    private fun store(): SomniPapStore = SomniPapStore(tempDir.resolve("somnipap.db"))
+
+    private fun archiveDir(): Path = tempDir.resolve("archive")
 
     private fun cardRoot(): Path = tempDir.resolve("card")
+
+    /* 夹具清单导入:归档目录与夹具样本加载函数统一在此给出 */
+    private fun importFixture(
+        store: SomniPapStore,
+        nights: Int,
+        options: StoreCardFixtures.InventoryOptions = StoreCardFixtures.InventoryOptions(),
+    ) {
+        val request =
+            ImportReq(
+                cardRoot(),
+                StoreCardFixtures.inventoryOf(nights, options),
+                archiveDir(),
+                sampleLoader = StoreCardFixtures::sampleLoader,
+            )
+        store.import(request)
+    }
 
     @Test
     fun `夜列表返回概要且 limit 截断`() {
         StoreCardFixtures.writeCardFiles(cardRoot(), nights = 2)
         val store = store()
-        store.import(cardRoot(), StoreCardFixtures.inventoryOf(nights = 2))
+        importFixture(store, nights = 2)
         val query = store.query()
 
         val nights = query.listSessions(null, null, 10)
@@ -52,7 +71,7 @@ class StoreQueryTest {
     fun `夜列表超限时保留最近的夜并按日期升序输出`() {
         StoreCardFixtures.writeCardFiles(cardRoot(), nights = 3)
         val store = store()
-        store.import(cardRoot(), StoreCardFixtures.inventoryOf(nights = 3))
+        importFixture(store, nights = 3)
 
         val dates = store.query().listSessions(null, null, 2).map { it.sessionDate }
 
@@ -63,7 +82,7 @@ class StoreQueryTest {
     fun `单夜详情含汇总与数据概况`() {
         StoreCardFixtures.writeCardFiles(cardRoot(), nights = 1)
         val store = store()
-        store.import(cardRoot(), StoreCardFixtures.inventoryOf(nights = 1))
+        importFixture(store, nights = 1)
         val query = store.query()
 
         val detail = query.sessionDetail(firstNight)
@@ -80,7 +99,7 @@ class StoreQueryTest {
     fun `聚合趋势按区间归并且尾部截断`() {
         StoreCardFixtures.writeCardFiles(cardRoot(), nights = 1)
         val store = store()
-        store.import(cardRoot(), StoreCardFixtures.inventoryOf(nights = 1))
+        importFixture(store, nights = 1)
         val query = store.query()
 
         val set = query.trendSeries(firstNight, listOf(TrendChannel.LEAK, TrendChannel.IPAP), 5)
@@ -101,7 +120,7 @@ class StoreQueryTest {
     fun `事件页含截断标记与绝对时刻`() {
         StoreCardFixtures.writeCardFiles(cardRoot(), nights = 1)
         val store = store()
-        store.import(cardRoot(), StoreCardFixtures.inventoryOf(nights = 1))
+        importFixture(store, nights = 1)
         val query = store.query()
 
         val page = query.events(EventQuery(firstNight, null, 1))
@@ -124,7 +143,7 @@ class StoreQueryTest {
     fun `事件页按偏移续取且负偏移按零处理`() {
         StoreCardFixtures.writeCardFiles(cardRoot(), nights = 1)
         val store = store()
-        store.import(cardRoot(), StoreCardFixtures.inventoryOf(nights = 1))
+        importFixture(store, nights = 1)
         val query = store.query()
 
         val first = query.events(EventQuery(firstNight, null, 1, 0))
@@ -143,7 +162,7 @@ class StoreQueryTest {
     fun `跨夜统计给出均值与中位数`() {
         StoreCardFixtures.writeCardFiles(cardRoot(), nights = 3)
         val store = store()
-        store.import(cardRoot(), StoreCardFixtures.inventoryOf(nights = 3))
+        importFixture(store, nights = 3)
         val query = store.query()
 
         val stats = query.periodStatistics(firstNight, firstNight.plusDays(2), listOf(SummaryMetric.AHI))
@@ -160,7 +179,7 @@ class StoreQueryTest {
         StoreCardFixtures.writeCardFiles(cardRoot(), nights = 1)
         val store = store()
         val label = UnknownLabel(StoreCardFixtures.pldPath(firstNight), UnknownLabelKind.SIGNAL, 4, "Mystery Signal")
-        store.import(cardRoot(), StoreCardFixtures.inventoryOf(nights = 1, StoreCardFixtures.InventoryOptions(unknownLabel = label)))
+        importFixture(store, nights = 1, StoreCardFixtures.InventoryOptions(unknownLabel = label))
         val query = store.query()
 
         val report = (query as com.chuckiefan.somnipap.store.biz.manager.QueryManager).unknownLabels()
@@ -174,7 +193,7 @@ class StoreQueryTest {
     fun `设备概况与治疗设置的空态`() {
         StoreCardFixtures.writeCardFiles(cardRoot(), nights = 1)
         val store = store()
-        store.import(cardRoot(), StoreCardFixtures.inventoryOf(nights = 1))
+        importFixture(store, nights = 1)
         val query = store.query()
 
         val overview = query.deviceOverview()
