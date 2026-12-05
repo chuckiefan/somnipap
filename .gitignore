@@ -22,6 +22,9 @@ docs/PLANNING.md
 *.db-wal
 *.db-shm
 
+# 本地真实样本(未脱敏的私人数据,绝不入库)
+samples/
+
 # 补丁残留
 *.orig
 *.rej
