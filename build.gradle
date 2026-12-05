@@ -27,6 +27,8 @@ subprojects {
 
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
+        /* 真实样本验证入口的样本路径由命令行传入,相对路径按仓库根目录解析 */
+        workingDir = rootProject.projectDir
     }
 
     dependencies {
