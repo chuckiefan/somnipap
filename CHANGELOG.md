@@ -2,6 +2,16 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式,版本号遵循语义化版本。
 
+## [Unreleased]
+
+### 变更
+
+- **EDF 读取(`somnipap-edf`)**:改为按字节自行解析,移除 vendored 的 EDFlib-Java。头部文本按 UTF-8 解码,不再要求可打印 ASCII;支持不连续的 EDF+D 文件与记录数为 -1 的零记录文件;数字值越出量程的样本读出 NaN(缺失)。EDF+ 子字段改为按原文返回;不再支持 BDF。`EdfFileReader` 的公开接口不变。
+
+### 修复
+
+- 真实瑞思迈 S10 SD 卡的 `STR.edf` 与 EVE/CSL 文件此前无法打开(单位含非 ASCII 字符、不连续标注文件、零记录文件),EDF 层现已可读;适配层与入库的接入见后续条目。
+
 ## [0.1.0] - 2026-12-04
 
 首个公开版本:从 SD 卡到自然语言查询的完整闭环。
