@@ -7,8 +7,8 @@ import com.chuckiefan.somnipap.edf.biz.exceptions.EdfReadException
 
 /**
  * EDF 主头解析:从头 256 字节取出版本、患者、录制、起始时刻与记录布局。
- * 字段位置按 S10 实测方言:头部大小在 184、类型标记在 192、记录数在 236、
- * 记录时长在 244、信号数在 252。内容不合式时抛出 EdfReadException。
+ * 字段位置与标准 EDF 相同:头部大小在 184、保留区在 192(EDF+ 的类型标记写在它的开头)、
+ * 记录数在 236、记录时长在 244、信号数在 252。内容不合式时抛出 EdfReadException。
  */
 class EdfHeaderParseAction {
     /** 解析主头 */
