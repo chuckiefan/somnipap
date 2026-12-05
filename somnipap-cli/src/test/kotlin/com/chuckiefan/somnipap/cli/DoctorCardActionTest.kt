@@ -28,12 +28,19 @@ class DoctorCardActionTest {
     }
 
     @Test
+    fun `卡目录不存在时给出提示而不是静默`() {
+        val lines = DoctorCardAction().render(tempDir.resolve("missing"), LocalDate.of(2026, 12, 10))
+
+        assertThat(lines.single()).contains("未找到可识别的数据文件")
+    }
+
+    @Test
     fun `各类型只报告卡上存在的数据`() {
         S10SyntheticCard.writeCard(tempDir, S10SyntheticCard.Options(nights = 2))
 
         val lines = DoctorCardAction().render(tempDir, LocalDate.of(2026, 12, 10))
 
-        // 合成卡不带 BRP 波形,只应出现 PLD 一行
+        /* 合成卡不带 BRP 波形,只应出现 PLD 一行 */
         assertThat(lines).hasSize(1)
         assertThat(lines.single()).contains("PLD 卡上最新数据 2026-12-01")
     }

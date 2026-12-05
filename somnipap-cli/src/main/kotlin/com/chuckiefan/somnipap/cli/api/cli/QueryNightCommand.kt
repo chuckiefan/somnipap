@@ -3,10 +3,10 @@ package com.chuckiefan.somnipap.cli.api.cli
 import com.chuckiefan.somnipap.cli.biz.action.LoadConfigAction
 import com.chuckiefan.somnipap.cli.biz.action.RenderNightAction
 import com.chuckiefan.somnipap.store.api.sdk.SomniPapStore
+import picocli.CommandLine
 import picocli.CommandLine.Command
 import picocli.CommandLine.Model.CommandSpec
 import picocli.CommandLine.Option
-import picocli.CommandLine.ParameterException
 import picocli.CommandLine.Parameters
 import picocli.CommandLine.Spec
 import java.nio.file.Path
@@ -26,7 +26,7 @@ class QueryNightCommand : Runnable {
 
     override fun run() {
         val store = SomniPapStore(db ?: LoadConfigAction().load().dbPath)
-        val detail = store.query().sessionDetail(date) ?: throw ParameterException(spec.commandLine(), "该夜无数据:$date")
+        val detail = store.query().sessionDetail(date) ?: throw CommandLine.ExecutionException(spec.commandLine(), "该夜无数据:$date")
         RenderNightAction().render(detail).forEach { line -> spec.commandLine().out.println(line) }
     }
 }

@@ -4,6 +4,7 @@ import com.chuckiefan.somnipap.cli.biz.action.LoadConfigAction
 import com.chuckiefan.somnipap.cli.biz.action.RenderTrendAction
 import com.chuckiefan.somnipap.core.trend.TrendChannel
 import com.chuckiefan.somnipap.store.api.sdk.SomniPapStore
+import picocli.CommandLine
 import picocli.CommandLine.Command
 import picocli.CommandLine.Model.CommandSpec
 import picocli.CommandLine.Option
@@ -42,7 +43,8 @@ class QueryTrendCommand : Runnable {
         }
         val store = SomniPapStore(db ?: LoadConfigAction().load().dbPath)
         val set =
-            store.query().trendSeries(date, parseChannels(), interval) ?: throw ParameterException(spec.commandLine(), "该夜无数据:$date")
+            store.query().trendSeries(date, parseChannels(), interval)
+                ?: throw CommandLine.ExecutionException(spec.commandLine(), "该夜无数据:$date")
         RenderTrendAction().render(set).forEach { line -> spec.commandLine().out.println(line) }
     }
 

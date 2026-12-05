@@ -35,6 +35,7 @@ class DoctorCommand : Runnable {
     /* 数据库侧:概况与未识别标签 */
     private fun reportDatabase(config: AppConfigParam) {
         val store = SomniPapStore(db ?: config.dbPath)
+        integrityLines(store.integrityIssues()).forEach { line -> spec.commandLine().out.println(line) }
         val overview = store.query().deviceOverview()
         if (overview == null) {
             spec.commandLine().out.println("数据库:暂无数据")
@@ -43,7 +44,6 @@ class DoctorCommand : Runnable {
         spec.commandLine().out.println(
             "数据库:设备 ${overview.serialNumber},${overview.sessionCount} 夜(${overview.firstSessionDate} ~ ${overview.lastSessionDate})",
         )
-        integrityLines(store.integrityIssues()).forEach { line -> spec.commandLine().out.println(line) }
         val labels = store.unknownLabelsByDate()
         if (labels.isEmpty()) {
             spec.commandLine().out.println("未识别标签:无")

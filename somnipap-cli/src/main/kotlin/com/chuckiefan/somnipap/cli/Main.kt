@@ -21,12 +21,13 @@ class Main
 
 fun main(args: Array<String>) {
     val commandLine = CommandLine(Main())
-    // 运行期错误只呈现消息(库路径错误、导入失败等),不打栈回溯
-    commandLine.executionExceptionHandler =
-        CommandLine.IExecutionExceptionHandler { ex, cmd, _ ->
-            cmd.err.println("执行失败:${ex.message ?: ex::class.simpleName}")
-            1
-        }
+    commandLine.executionExceptionHandler = messageOnlyHandler()
     @Suppress("SpreadOperator")
     exitProcess(commandLine.execute(*args))
+}
+
+/* 运行期错误只呈现消息(库路径错误、导入失败等),不打栈回溯;测试与正式入口共用同一处理器 */
+internal fun messageOnlyHandler(): CommandLine.IExecutionExceptionHandler = CommandLine.IExecutionExceptionHandler { ex, cmd, _ ->
+    cmd.err.println("执行失败:${ex.message ?: ex::class.simpleName}")
+    1
 }

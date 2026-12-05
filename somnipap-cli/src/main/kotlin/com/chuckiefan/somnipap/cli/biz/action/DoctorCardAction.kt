@@ -15,6 +15,9 @@ class DoctorCardAction {
         RETENTION_DAYS.forEach { (kind, retentionDays) ->
             latest[kind]?.let { date -> lines += lineOf(RetentionLine(kind, date, retentionDays), today) }
         }
+        if (lines.isEmpty()) {
+            lines += "卡目录 ${cardRoot.toAbsolutePath()}:未找到可识别的数据文件(目录不存在,或不是瑞思迈 S10 的卡)"
+        }
         return lines
     }
 
