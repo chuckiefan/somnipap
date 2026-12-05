@@ -47,7 +47,7 @@ object ToolCatalog {
                 "to" to stringProperty("结束治疗日 yyyy-MM-dd(含,可省)"),
                 "limit" to
                     intProperty(
-                        "返回夜数上限,默认 ${McpLimits.SESSIONS_DEFAULT_LIMIT}",
+                        "返回的夜数上限,超限时保留最近的夜;默认 ${McpLimits.SESSIONS_DEFAULT_LIMIT}",
                         1,
                         McpLimits.SESSIONS_MAX_LIMIT,
                     ),

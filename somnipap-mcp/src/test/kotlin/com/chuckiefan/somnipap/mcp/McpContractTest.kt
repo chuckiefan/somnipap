@@ -72,6 +72,17 @@ class McpContractTest {
         assertThat((payload["units"] as Map<*, *>)["ahi"]).isEqualTo("1/h")
         val nights = payload["nights"] as List<*>
         assertThat((nights[0] as Map<*, *>)["ahi"]).isEqualTo(4.5)
+        assertThat(payload.containsKey("hint")).isFalse()
+    }
+
+    @Test
+    fun `夜列表超限时保留最近的夜并给出续查提示`() {
+        val payload = payloadOf(request(22, "tools/call", """{"name":"list_sessions","arguments":{"limit":1}}"""))
+
+        assertThat(payload["count"]).isEqualTo(1)
+        assertThat(payload["truncated"]).isEqualTo(true)
+        assertThat((payload["nights"] as List<*>).single().toString()).contains("2026-12-01")
+        assertThat(payload["hint"].toString()).contains("from/to")
     }
 
     @Test

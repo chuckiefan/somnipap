@@ -13,6 +13,7 @@ import com.chuckiefan.somnipap.mcp.biz.action.ToolAction
 import com.chuckiefan.somnipap.mcp.biz.catalog.ToolCatalog
 import com.chuckiefan.somnipap.mcp.biz.exceptions.McpArgumentException
 import com.chuckiefan.somnipap.mcp.biz.factory.McpResponseFactory
+import com.chuckiefan.somnipap.mcp.biz.wrapper.EofSignalInputStreamWrapper
 import io.modelcontextprotocol.json.McpJsonDefaults
 import io.modelcontextprotocol.server.McpServer
 import io.modelcontextprotocol.server.McpServerFeatures
@@ -20,7 +21,6 @@ import io.modelcontextprotocol.server.McpSyncServer
 import io.modelcontextprotocol.server.transport.StdioServerTransportProvider
 import io.modelcontextprotocol.spec.McpSchema
 import io.modelcontextprotocol.spec.McpServerTransportProvider
-import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
@@ -62,10 +62,7 @@ class SomniPapMcpServer(private val query: SessionQuery) {
     }
 
     /* 单工具规格 */
-    private fun toolSpec(
-        name: String,
-        action: com.chuckiefan.somnipap.mcp.biz.action.ToolAction,
-    ): McpServerFeatures.SyncToolSpecification {
+    private fun toolSpec(name: String, action: ToolAction): McpServerFeatures.SyncToolSpecification {
         val tool =
             McpSchema.Tool
                 .builder(name, emptyMap())
@@ -76,10 +73,7 @@ class SomniPapMcpServer(private val query: SessionQuery) {
     }
 
     /* 工具调用分发:入参错误与内部错误都翻译为统一错误结构 */
-    private fun dispatch(
-        action: com.chuckiefan.somnipap.mcp.biz.action.ToolAction,
-        request: McpSchema.CallToolRequest,
-    ): McpSchema.CallToolResult = try {
+    private fun dispatch(action: ToolAction, request: McpSchema.CallToolRequest): McpSchema.CallToolResult = try {
         action.call(request.arguments() ?: emptyMap())
     } catch (e: McpArgumentException) {
         McpResponseFactory.argumentError(e)
@@ -176,11 +170,12 @@ class SomniPapMcpServer(private val query: SessionQuery) {
 
         const val INSTRUCTIONS: String =
             "夜息:睡眠呼吸机数据查询。治疗夜按正午切分(正午到次日正午);先用 list_sessions " +
-                "查看数据范围,再按需取单夜汇总、趋势或事件;所有数值字段带单位(cmH2O 压力、L/min 漏气)。"
+                "查看最近的夜(默认 30 夜,更早的用 from/to 指定范围),全部数据的首末日期见 get_device_info; " +
+                "再按需取单夜汇总、趋势或事件;所有数值字段带单位(cmH2O 压力、L/min 漏气)。"
 
         val DESCRIPTIONS: Map<String, String> =
             mapOf(
-                ToolCatalog.LIST_SESSIONS to "夜列表:日期、使用时长、AHI 概览(模型的首选入口)",
+                ToolCatalog.LIST_SESSIONS to "夜列表:日期、使用时长、AHI 概览(模型的首选入口;默认返回最近 30 夜)",
                 ToolCatalog.GET_SESSION_SUMMARY to "单夜总览:全部汇总指标与当日治疗设置",
                 ToolCatalog.GET_SESSION_TRENDS to "单夜聚合趋势:指定通道按分钟区间归并的序列",
                 ToolCatalog.LIST_RESPIRATORY_EVENTS to "单夜呼吸事件清单:时刻、类型与时长",
@@ -198,31 +193,8 @@ class SomniPapMcpServer(private val query: SessionQuery) {
 fun serveStdio(query: SessionQuery, input: InputStream = System.`in`, output: OutputStream = System.out): McpSyncServer {
     val eof = CountDownLatch(1)
     val provider =
-        StdioServerTransportProvider(McpJsonDefaults.getMapper(), EofCallbackInputStream(input) { eof.countDown() }, output)
+        StdioServerTransportProvider(McpJsonDefaults.getMapper(), EofSignalInputStreamWrapper(input) { eof.countDown() }, output)
     val server = SomniPapMcpServer(query).start(provider)
     eof.await()
     return server
-}
-
-/* 输入结束的信号流:读到 EOF 时触发回调(stdio 客户端退出即服务结束) */
-class EofCallbackInputStream(delegate: InputStream, private val onEof: Runnable) : FilterInputStream(delegate) {
-    override fun read(): Int {
-        val value = super.read()
-        if (value == EOF) {
-            onEof.run()
-        }
-        return value
-    }
-
-    override fun read(b: ByteArray, off: Int, len: Int): Int {
-        val count = super.read(b, off, len)
-        if (count == EOF) {
-            onEof.run()
-        }
-        return count
-    }
-
-    private companion object {
-        const val EOF = -1
-    }
 }

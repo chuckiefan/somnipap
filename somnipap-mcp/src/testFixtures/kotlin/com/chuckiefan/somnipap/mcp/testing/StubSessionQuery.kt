@@ -32,7 +32,7 @@ class StubSessionQuery : SessionQuery {
     override fun listSessions(from: LocalDate?, to: LocalDate?, limit: Int): List<SessionListItem> = listOf(
         SessionListItem(firstNight, 420.0, 4.5, 0.3, 8.0),
         SessionListItem(secondNight, 430.0, 5.5, 0.4, 9.0),
-    ).filter { passesRange(it, from, to) }.take(limit)
+    ).filter { passesRange(it, from, to) }.takeLast(limit)
 
     override fun sessionDetail(date: LocalDate): SessionDetail? = if (date == firstNight || date == secondNight) {
         SessionDetail(
