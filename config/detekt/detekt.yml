@@ -1,0 +1,54 @@
+# Detekt 静态检查配置:在默认规则集基础上,把三条硬约束的阈值对齐 docs/agents/kotlin-code-style.md。
+# 未在此处覆盖的规则沿用 detekt 内置默认值(构建脚本里 buildUponDefaultConfig = true)。
+#
+# 阈值语义说明:detekt 的计数达到阈值即报告(等于也算),而文档的表述是"不超过/超过",
+# 因此这里把文档上限 + 1 作为 detekt 阈值。
+
+complexity:
+  LongMethod:
+    # 文档上限 30(不含签名与空行);detekt 的计数含签名行、不含空行,偏严,取同值作下界
+    threshold: 30
+  CyclomaticComplexMethod:
+    # 文档上限 10,超过(即 11 起)才违规,detekt 达到 11 报告
+    threshold: 11
+  LongParameterList:
+    # 文档:形参超过 3 个须封装成 bean,即 4 个起违规,detekt 达到 4 报告
+    # 数据类构造器是 bean 的字段清单本身,不参与检查(默认 ignoreDataClasses)
+    functionThreshold: 4
+  NestedBlockDepth:
+    # 默认 4 对 mapper 层过紧:JDBC 标准形态是 try → PreparedStatement.use →
+    # ResultSet.use → 逐行读取,深度 4 属数据访问层的正常嵌套,放宽到 5
+    threshold: 5
+  TooManyFunctions:
+    # 方法行数与圈复杂度已逐方法约束,函数数量本身不构成问题,关闭
+    active: false
+
+style:
+  MaxLineLength:
+    # 与 ktlint 的 140 上限保持一致,行宽只认一个标准
+    maxLineLength: 140
+  ReturnCount:
+    # 文档风格主推提前返回,默认上限 2 对提前返回过紧,放宽到 3
+    max: 3
+  MagicNumber:
+    # 默认只排除 test 目录;testFixtures 同为测试夹具(EDF 字段宽度等数字
+    # 就是格式契约本身),一并排除,生产代码保留检查;mapper 目录另排除,
+    # 因为其数字是 SQL 占位符序号与绑定列偏移,是位置标记不是领域数值
+    excludes:
+      - '**/test/**'
+      - '**/androidTest/**'
+      - '**/commonTest/**'
+      - '**/jvmTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidInstrumentedTest/**'
+      - '**/jsTest/**'
+      - '**/iosTest/**'
+      - '**/*.kts'
+      - '**/testFixtures/**'
+      - '**/mapper/**'
+
+exceptions:
+  TooGenericExceptionCaught:
+    # wrapper 包是本项目与第三方库的边界,损坏文件触发的异常类型不可枚举,
+    # 边界处有意做宽捕获并统一翻译成模块异常,关闭
+    active: false

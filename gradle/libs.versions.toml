@@ -1,18 +1,29 @@
 # 依赖版本统一登记。脚手架阶段(阶段 0)只使用工具链相关条目;
 # 带"阶段 N"注释的条目为坐标已核实、按实施计划接入的预登记。
+#
+# 例外:edflib-java 不在 Maven Central,不走版本目录,
+# 以 vendored jar 接入(阶段 1),见 vendor/edflib-java/README.md。
 
 [versions]
 kotlin = "2.2.0"
 spotless = "8.12.0"
+detekt = "1.23.8"
 junit = "5.12.2"
 assertj = "3.27.7"
 
-# 预登记:阶段 3(store)
+# 阶段 3(store);flyway-core 11.x 内置 SQLite 支持,无需独立数据库模块
 sqlite = "3.54.1.0"
+flyway = "11.8.2"
+# 阶段 3(cli)配置解析:Jackson 3 与 MCP SDK 的传递依赖同一版本线
+jackson = "3.1.8"
+# 阶段 5:静默 SLF4J(serve 的 stderr 只留给真正需要关注的信息,库级日志不开)
+slf4j = "2.0.17"
 # 预登记:阶段 4(mcp)
 mcpSdk = "2.2.0"
 # 预登记:阶段 2 起(cli)
 picocli = "4.7.7"
+# 阶段 5(cli)发布打包:shaded uber-jar(决策见 PLANNING.md §5.10)
+shadow = "9.6.1"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -20,9 +31,14 @@ junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "jun
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
+flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
+jackson-toml = { module = "tools.jackson.dataformat:jackson-dataformat-toml", version.ref = "jackson" }
 mcp-sdk = { module = "io.modelcontextprotocol.sdk:mcp", version.ref = "mcpSdk" }
 picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
+slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
+shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }

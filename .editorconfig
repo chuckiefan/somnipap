@@ -8,6 +8,16 @@ trim_trailing_whitespace = true
 
 [*.kt]
 indent_size = 4
+# 行宽与 detekt MaxLineLength 同一标准(140):不给 ktlint 配行宽时,
+# 它会把表达式体拼回超长单行,spotlessApply 与 detekt 互相打架
+max_line_length = 140
+# 用 intellij_idea 风格(ktlint 默认的 ktlint_official 偏好把换行表达式体拼回单行)
+ktlint_code_style = intellij_idea
+# 项目规范要求只用多行注释(docs/agents/kotlin-code-style.md),禁用改写 /* */ 为 // 的规则
+ktlint_standard_no-single-line-block-comment = disabled
+# ktlint 1.3 起移除了 max-line-length 规则,不再感知行宽;其块体转表达式体规则
+# 会把多行表达式拼回超过 140 的单行,与 detekt 的行宽检查打架,一并禁用
+ktlint_standard_expression-body-function = disabled
 
 [*.gradle]
 indent_size = 4

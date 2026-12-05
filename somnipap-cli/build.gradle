@@ -1,8 +1,38 @@
+plugins {
+    id 'application'
+    alias(libs.plugins.shadow)
+}
+
 dependencies {
     implementation project(':somnipap-core')
     implementation project(':somnipap-edf')
     implementation project(':somnipap-resmed')
     implementation project(':somnipap-store')
     implementation project(':somnipap-mcp')
+    // serve 命令经 serveStdio 装配 MCP 服务,其返回类型来自 MCP SDK,需在编译期可见
+    implementation libs.mcp.sdk
     implementation libs.picocli
+    // 静默库级日志(Flyway/SDK 的 INFO 会打满 stderr;错误经命令层翻译后向用户呈现)
+    implementation libs.slf4j.nop
+    // 配置文件(~/.somnipap/config.toml)解析:Jackson 3 的 TOML 模块(决策 D10)
+    implementation libs.jackson.toml
+    // dry-run 与导入测试复用 resmed 模块的合成卡夹具
+    testImplementation(testFixtures(project(':somnipap-resmed')))
+    // serve 端到端测试复用 mcp 模块的 stdio 测试客户端
+    testImplementation(testFixtures(project(':somnipap-mcp')))
+}
+
+application {
+    mainClass = 'com.chuckiefan.somnipap.cli.MainKt'
+}
+
+// v0.1.0 发布物:shaded uber-jar,java -jar 或包装脚本运行(打包分发见 PLANNING.md §5.10)
+tasks.named('shadowJar') {
+    archiveBaseName = 'somnipap'
+    archiveClassifier = 'all'
+    // picocli/Jackson/SQLite 驱动等带 META-INF/services 条目,合并而不是互相覆盖
+    mergeServiceFiles()
+    manifest {
+        attributes 'Main-Class': 'com.chuckiefan.somnipap.cli.MainKt'
+    }
 }

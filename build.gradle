@@ -1,15 +1,17 @@
 plugins {
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.spotless) apply false
+    alias(libs.plugins.detekt) apply false
 }
 
-version = '0.1.0-SNAPSHOT'
+version = '0.1.0'
 
-// 六个子项目共用 Kotlin JVM 21 工具链、Spotless(ktlint)、JaCoCo 与 JUnit 5;
+// 六个子项目共用 Kotlin JVM 21 工具链、Spotless(ktlint)、Detekt、JaCoCo 与 JUnit 5;
 // 各模块差异只写在模块自己的 build.gradle 里。
 subprojects {
     apply plugin: 'org.jetbrains.kotlin.jvm'
     apply plugin: 'com.diffplug.spotless'
+    apply plugin: 'io.gitlab.arturbosch.detekt'
     apply plugin: 'jacoco'
 
     group = 'com.chuckiefan.somnipap'
@@ -31,11 +33,33 @@ subprojects {
         testImplementation(platform(libs.junit.bom))
         testImplementation(libs.junit.jupiter)
         testImplementation(libs.assertj.core)
+        // Gradle 9 起不再自动注入 JUnit Platform launcher,须显式声明(版本由 BOM 管理)
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     }
 
     spotless {
         kotlin {
+            // 显式指向仓库根的 .editorconfig(spotless 默认不向上层目录查找);
+            // 以下属性经 editorConfigOverride 直接注入,确保 ktlint 收到:
+            // 1) 项目规范要求只用多行注释(docs/agents/kotlin-code-style.md);
+            // 2) ktlint 1.3 起移除 max-line-length 规则,不再感知行宽;块体转
+            //    表达式体与函数签名收行会把多行表达式拼回超过 140 的单行,
+            //    与 detekt 的行宽检查打架:行宽经本表注入 ktlint,两条规则禁用
             ktlint()
+                .setEditorConfigPath(rootProject.file('.editorconfig'))
+                .editorConfigOverride([
+                    'ktlint_standard_no-single-line-block-comment': 'disabled',
+                    'ktlint_standard_function-expression-body'   : 'disabled',
+                    'max_line_length'                            : '140',
+                ])
         }
+    }
+
+    // 静态检查随 check 一起跑;规则阈值集中在仓库级配置文件里维护
+    detekt {
+        buildUponDefaultConfig = true
+        config.setFrom(rootProject.file('config/detekt/detekt.yml'))
+        source.setFrom('src/main/kotlin', 'src/test/kotlin', 'src/testFixtures/kotlin')
+        parallel = true
     }
 }

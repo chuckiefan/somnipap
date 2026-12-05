@@ -1,3 +1,45 @@
 // 通用 EDF/EDF+ 读取封装。
-// 阶段 1:接入底层 EDF 库(EDFlib-Java,BSD-3)。它不在 Maven Central,
-// 接入方式届时确定(JitPack 或 vendored jar + 许可声明)。
+// 底层库 EDFlib-Java(BSD-3)不在 Maven Central,以 vendored jar 接入,
+// 来源、改动说明与构建方式见 vendor/edflib-java/README.md。
+// 本模块对外 API 不暴露该库类型,故用 implementation 隔离传递。
+
+// 合成 EDF 夹具生成器放在 testFixtures,供依赖模块(resmed)的测试共享
+apply plugin: 'java-test-fixtures'
+
+dependencies {
+    implementation(files(rootProject.file('vendor/edflib-java/edflib-java-1.02.jar')))
+    testFixturesImplementation(files(rootProject.file('vendor/edflib-java/edflib-java-1.02.jar')))
+}
+
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+
+jacocoTestCoverageVerification {
+    dependsOn test
+    violationRules {
+        rule {
+            limit {
+                // 阶段 1 验收:核心模块覆盖率 ≥70%
+                minimum = 0.70
+            }
+        }
+    }
+}
+
+check {
+    dependsOn jacocoTestCoverageVerification
+}
+
+tasks.withType(Test).configureEach {
+    // 真实样本验证入口:样本目录经系统属性传入,缺省时 RealSampleValidationTest 自动跳过。
+    // 用法:./gradlew :somnipap-edf:test -Dsomnipap.edf.samples=<edf 文件或目录>
+    def samples = System.getProperty('somnipap.edf.samples')
+    if (samples != null) {
+        systemProperty 'somnipap.edf.samples', samples
+    }
+}
