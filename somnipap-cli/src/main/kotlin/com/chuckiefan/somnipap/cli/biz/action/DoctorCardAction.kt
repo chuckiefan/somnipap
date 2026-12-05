@@ -18,15 +18,20 @@ class DoctorCardAction {
         return lines
     }
 
-    /* 单类型提醒行:临近过期(≤2 天)时升级为导入提醒 */
+    /* 单类型提醒行:临近过期(≤2 天)提示尽快导入;已超出保留期则明确告知可能已被清除 */
     private fun lineOf(line: RetentionLine, today: LocalDate): String {
         val age = ChronoUnit.DAYS.between(line.latestDate, today)
         val remaining = line.retentionDays - age
-        val base = "${line.kind} 卡上最新数据 ${line.latestDate},距过期约 $remaining 天"
-        return if (remaining <= WARN_DAYS) {
-            "$base — 即将过期,请尽快导入"
-        } else {
-            base
+        val base = "${line.kind} 卡上最新数据 ${line.latestDate}"
+        return when {
+            remaining < 0 -> {
+                "$base,已超出 ${line.retentionDays} 天保留期 ${-remaining} 天 — " +
+                    "卡上这类数据可能已被清除;已导入的夜不受影响"
+            }
+
+            remaining <= WARN_DAYS -> "$base,距过期约 $remaining 天 — 即将过期,请尽快导入"
+
+            else -> "$base,距过期约 $remaining 天"
         }
     }
 

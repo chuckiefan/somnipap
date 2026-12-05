@@ -51,8 +51,9 @@ class QueryTrendCommand : Runnable {
     }
 
     /* 通道名解析(大小写不敏感;未知名直接报错) */
-    private fun parseChannels(): List<TrendChannel> = channels.map { name ->
-        TrendChannel.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
-            ?: throw ParameterException(spec.commandLine(), "未知通道:$name(可选:${TrendChannel.entries.joinToString(",") { it.name }})")
-    }
+    private fun parseChannels(): List<TrendChannel> = channels
+        .map { name ->
+            TrendChannel.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                ?: throw ParameterException(spec.commandLine(), "未知通道:$name(可选:${TrendChannel.entries.joinToString(",") { it.name }})")
+        }.distinct()
 }

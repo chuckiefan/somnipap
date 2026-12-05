@@ -33,6 +33,9 @@ class QueryEventsCommand : Runnable {
     var db: Path? = null
 
     override fun run() {
+        if (limit < 1) {
+            throw ParameterException(spec.commandLine(), "条数上限须为正整数,收到:$limit")
+        }
         val store = SomniPapStore(db ?: LoadConfigAction().load().dbPath)
         val page = store.query().events(EventQuery(date, parseType(), limit))
         if (page.total == 0 && store.query().sessionDetail(date) == null) {

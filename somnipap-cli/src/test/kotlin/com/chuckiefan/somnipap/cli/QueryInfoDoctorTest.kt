@@ -119,6 +119,7 @@ class QueryInfoDoctorTest {
 
         assertThat(exitCode).isZero()
         assertThat(output).contains("数据库")
+        assertThat(output).contains("数据库完整性:通过")
         assertThat(output).contains("未识别标签:无")
     }
 

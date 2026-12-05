@@ -14,7 +14,7 @@ import java.nio.file.Path
 @Command(
     mixinStandardHelpOptions = true,
     name = "doctor",
-    description = ["体检:数据库概况、未识别标签报告、卡上数据距过期的天数提醒"],
+    description = ["体检:数据库概况与完整性、未识别标签报告、卡上数据距过期的天数提醒"],
 )
 class DoctorCommand : Runnable {
     @Spec
@@ -43,6 +43,7 @@ class DoctorCommand : Runnable {
         spec.commandLine().out.println(
             "数据库:设备 ${overview.serialNumber},${overview.sessionCount} 夜(${overview.firstSessionDate} ~ ${overview.lastSessionDate})",
         )
+        integrityLines(store.integrityIssues()).forEach { line -> spec.commandLine().out.println(line) }
         val labels = store.unknownLabelsByDate()
         if (labels.isEmpty()) {
             spec.commandLine().out.println("未识别标签:无")
@@ -54,6 +55,13 @@ class DoctorCommand : Runnable {
                 spec.commandLine().out.println("  $date  ${label.kind.name.lowercase()} \"${label.label}\"(${label.sourceFile})")
             }
         }
+    }
+
+    /* 完整性行:通过,或列出发现的问题 */
+    private fun integrityLines(issues: List<String>): List<String> = if (issues.isEmpty()) {
+        listOf("数据库完整性:通过")
+    } else {
+        listOf("数据库完整性:发现 ${issues.size} 处问题(最多列出 20 处)") + issues.map { "  $it" }
     }
 
     /* 卡侧:保留期提醒 */
