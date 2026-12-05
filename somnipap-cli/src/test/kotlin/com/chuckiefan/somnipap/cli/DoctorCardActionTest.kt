@@ -5,52 +5,42 @@ import com.chuckiefan.somnipap.resmed.testing.S10SyntheticCard
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
-import java.time.LocalDate
 
-/** doctor 卡侧体检:PLD 卡上保留 30 天,临近过期与已超出保留期分别提示 */
+/** doctor 卡侧体检:如实报告卡上各类型数据的日期范围 */
 class DoctorCardActionTest {
     @TempDir
     lateinit var tempDir: Path
 
     @Test
-    fun `临近过期与已超出保留期分别提示`() {
-        S10SyntheticCard.writeCard(tempDir, S10SyntheticCard.Options(nights = 1))
+    fun `报告各类型数据的最早与最新日期`() {
+        S10SyntheticCard.writeCard(tempDir, S10SyntheticCard.Options(nights = 2, idleDays = 0))
         val action = DoctorCardAction()
 
-        /* 新夹具的第二段与空段文件落到次日,PLD 最新数据是第一夜次日(2026-12-01) */
-        val fresh = pldLine(action.render(tempDir, LocalDate.of(2026, 12, 10)))
-        val expiring = pldLine(action.render(tempDir, LocalDate.of(2026, 12, 29)))
-        val expired = pldLine(action.render(tempDir, LocalDate.of(2027, 1, 5)))
+        val lines = action.render(tempDir)
 
-        assertThat(fresh).contains("PLD").contains("距过期约 21 天").doesNotContain("即将过期")
-        assertThat(expiring).contains("距过期约 2 天").contains("即将过期,请尽快导入")
-        assertThat(expired).contains("已超出 30 天保留期 5 天").doesNotContain("即将过期")
+        /* 类型按 FileKind 的枚举顺序(STR 是根目录文件,不在数据文件中);最早是第一夜的治疗日,最晚是第二夜第二段的次日时间戳 */
+        assertThat(lines).hasSize(5)
+        assertThat(lines.map { line -> line.substringBefore(" 卡上数据") }).containsExactly("PLD", "BRP", "SAD", "EVE", "CSL")
+        lines.forEach { line ->
+            assertThat(line).endsWith(" 卡上数据 2026-11-30 ~ 2026-12-02")
+            assertThat(line).doesNotContain("过期").doesNotContain("保留期")
+        }
     }
 
     @Test
-    fun `卡目录不存在时给出提示而不是静默`() {
-        val lines = DoctorCardAction().render(tempDir.resolve("missing"), LocalDate.of(2026, 12, 10))
+    fun `目录不存在时给出提示`() {
+        val lines = DoctorCardAction().render(tempDir.resolve("missing"))
 
         assertThat(lines.single()).contains("未找到可识别的数据文件")
     }
 
     @Test
-    fun `各类型报告卡上存在的最新数据`() {
-        S10SyntheticCard.writeCard(tempDir, S10SyntheticCard.Options(nights = 2))
+    fun `空目录给出提示`() {
+        val empty = Files.createDirectories(tempDir.resolve("empty"))
+        val lines = DoctorCardAction().render(empty)
 
-        val lines = DoctorCardAction().render(tempDir, LocalDate.of(2026, 12, 10))
-
-        /* 新夹具含 PLD 与 BRP;保留期提醒只收录这两类,不出现 SAD。第二夜的分段文件落到次日 */
-        assertThat(lines).hasSize(2)
-        assertThat(pldLine(lines)).contains("PLD 卡上最新数据 ${S10SyntheticCard.sessionDateOf(2)}")
-        assertThat(brpLine(lines)).contains("BRP 卡上最新数据 ${S10SyntheticCard.sessionDateOf(2)}")
-        assertThat(lines.none { it.startsWith("SAD") }).isTrue()
+        assertThat(lines.single()).contains("未找到可识别的数据文件")
     }
-
-    /* 渲染行里的 PLD 一行 */
-    private fun pldLine(lines: List<String>): String = lines.first { it.contains("PLD 卡上最新数据") }
-
-    /* 渲染行里的 BRP 一行 */
-    private fun brpLine(lines: List<String>): String = lines.first { it.contains("BRP 卡上最新数据") }
 }

@@ -149,11 +149,12 @@ class QueryInfoDoctorTest {
     }
 
     @Test
-    fun `doctor 附卡侧保留期检查`() {
+    fun `doctor 附卡侧日期范围报告`() {
         val card = tempDir.resolve("card")
         val (exitCode, output) = execute(DoctorCommand(), "--db", dbPath, "--card", card.toString())
 
         assertThat(exitCode).isZero()
-        assertThat(output).contains("PLD")
+        assertThat(output).contains("PLD 卡上数据")
+        assertThat(output).doesNotContain("过期").doesNotContain("保留期")
     }
 }
