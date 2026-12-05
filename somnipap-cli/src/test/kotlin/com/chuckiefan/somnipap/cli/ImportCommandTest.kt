@@ -40,9 +40,13 @@ class ImportCommandTest {
 
         assertThat(exitCode).isZero()
         assertThat(output).contains("ResMed", S10SyntheticCard.SERIAL)
-        assertThat(output).contains("2026-11-30")
-        assertThat(output).contains("2026-12-01")
-        assertThat(output).contains("AHI 4.5")
+        assertThat(output).contains(S10SyntheticCard.sessionDateOf(0).toString())
+        assertThat(output).contains(S10SyntheticCard.sessionDateOf(1).toString())
+        /* 第一夜一行:11 个数据文件加 STR 条目,趋势 26 通道,事件 4 个 */
+        assertThat(output).contains("文件 12(")
+        assertThat(output).contains("AHI ${S10SyntheticCard.ahi(0)}")
+        assertThat(output).contains("趋势 ${TRENDS_PER_NIGHT} 通道")
+        assertThat(output).contains("事件 ${EVENTS_PER_NIGHT}")
         assertThat(output).contains("未识别标签 0")
     }
 
@@ -57,8 +61,11 @@ class ImportCommandTest {
         val (exitCode, output) = execute(card, "--dry-run")
 
         assertThat(exitCode).isZero()
+        /* 未识别信号加在第一夜两个有记录的 PLD 上,各报一条 */
+        assertThat(output).contains("未识别标签 2")
         assertThat(output).contains("Mystery Signal")
-        assertThat(output).contains("未识别标签 1")
+        assertThat(output).contains("DATALOG/20261130/20261130_213005_PLD.edf")
+        assertThat(output).contains("DATALOG/20261130/20261201_081500_PLD.edf")
     }
 
     @Test
@@ -146,5 +153,13 @@ class ImportCommandTest {
 
         assertThat(exitCode).isNotZero()
         assertThat(err.toString()).contains("--card")
+    }
+
+    private companion object {
+        /* 每夜趋势序列:两段 PLD 各 9、两段 BRP 各 2、两段 SAD 各 2 */
+        const val TRENDS_PER_NIGHT = 26
+
+        /* 每夜事件:EVE 3 个加 CSL 1 个 */
+        const val EVENTS_PER_NIGHT = 4
     }
 }

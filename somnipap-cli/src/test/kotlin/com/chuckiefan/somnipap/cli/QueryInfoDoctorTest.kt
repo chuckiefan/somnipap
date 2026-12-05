@@ -26,6 +26,9 @@ class QueryInfoDoctorTest {
         private val dbPath: String
             get() = tempDir.resolve("somnipap.db").toString()
 
+        /* 第一区间覆盖的 PLD 记录条数(3 分钟 ÷ 60 秒) */
+        private const val LEAK_RECORDS = 3
+
         @JvmStatic
         @BeforeAll
         fun importOnce() {
@@ -57,12 +60,12 @@ class QueryInfoDoctorTest {
 
     @Test
     fun `query night 输出汇总指标`() {
-        val (exitCode, output) = execute(QueryNightCommand(), "2026-11-30", "--db", dbPath)
+        val (exitCode, output) = execute(QueryNightCommand(), S10SyntheticCard.sessionDateOf(0).toString(), "--db", dbPath)
 
         assertThat(exitCode).isZero()
-        assertThat(output).contains("治疗夜 2026-11-30")
+        assertThat(output).contains("治疗夜 ${S10SyntheticCard.sessionDateOf(0)}")
         assertThat(output).contains("AHI")
-        assertThat(output).contains("4.5")
+        assertThat(output).contains(S10SyntheticCard.ahi(0).toString())
         assertThat(output).contains("未识别标签 0 个")
     }
 
@@ -75,30 +78,54 @@ class QueryInfoDoctorTest {
     }
 
     @Test
-    fun `query trend 旧适配层无来源路径时该夜无趋势数据`() {
-        val (exitCode, output) = execute(QueryTrendCommand(), "2026-11-30", "--interval", "5", "--db", dbPath)
+    fun `query trend 输出漏气序列`() {
+        val (exitCode, output) =
+            execute(
+                QueryTrendCommand(),
+                S10SyntheticCard.sessionDateOf(0).toString(),
+                "--interval",
+                "3",
+                "--channels",
+                "leak",
+                "--db",
+                dbPath,
+            )
 
-        /* 任务 5 中间态:存储已按来源文件路径关联,旧适配层还没给序列填 sourcePath,样本暂不入库;
-         * 任务 6 适配层补上来源路径后,这里随新夹具恢复断言 LEAK 与漏气均值 12.5 */
         assertThat(exitCode).isZero()
-        assertThat(output).doesNotContain("该夜无数据")
+        assertThat(output).contains("LEAK")
+        /* 3 分钟一个区间:第一段 PLD 的前 3 条记录(每条 60 秒)的漏气均值 */
+        assertThat(output).contains(firstBucketLeakMean())
     }
+
+    /* 第一区间(前 3 条 PLD 记录,各 60 秒)的漏气均值文本,与渲染的小数格式一致 */
+    private fun firstBucketLeakMean(): String =
+        "%.1f".format((S10SyntheticCard.pldLeak(0) + S10SyntheticCard.pldLeak(1) + S10SyntheticCard.pldLeak(2)) / LEAK_RECORDS)
 
     @Test
     fun `query trend 未知名通道报错`() {
-        val (exitCode, output) = execute(QueryTrendCommand(), "2026-11-30", "--channels", "nope", "--db", dbPath)
+        val (exitCode, output) = execute(
+            QueryTrendCommand(),
+            S10SyntheticCard.sessionDateOf(0).toString(),
+            "--channels",
+            "nope",
+            "--db",
+            dbPath,
+        )
 
         assertThat(exitCode).isNotZero()
         assertThat(output).contains("未知通道")
     }
 
     @Test
-    fun `query events 旧适配层无来源路径时该夜无事件`() {
-        val (exitCode, output) = execute(QueryEventsCommand(), "2026-11-30", "--db", dbPath)
+    fun `query events 输出事件清单`() {
+        val (exitCode, output) = execute(QueryEventsCommand(), S10SyntheticCard.sessionDateOf(0).toString(), "--db", dbPath)
 
-        /* 任务 5 中间态:事件同样等适配层(任务 6)填上来源路径才入库;届时随新夹具恢复断言事件清单与类型名 */
         assertThat(exitCode).isZero()
-        assertThat(output).contains("事件 0 条")
+        assertThat(output).contains("事件 4 条")
+        assertThat(output).contains("阻塞型呼吸暂停")
+        assertThat(output).contains("低通气")
+        assertThat(output).contains("未分类呼吸暂停")
+        assertThat(output).contains("中枢型呼吸暂停")
     }
 
     @Test

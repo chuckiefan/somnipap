@@ -8,64 +8,67 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
-import java.time.LocalDateTime
 
-/** SD 卡扫描:根目录 STR、DATALOG 分夜文件与 .crc 存在性 */
+/** SD 卡扫描:根目录 STR、DATALOG 分夜数据文件、.crc 存在性与跳过清单 */
 class SdCardScanTest {
     @TempDir
     lateinit var tempDir: Path
 
     @Test
-    fun `扫描合成卡找到 STR 与全部分夜数据文件`() {
+    fun `扫描出 STR 与分夜数据文件`() {
         val card = tempDir.resolve("card")
-        S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 3))
+        S10SyntheticCard.writeCard(card, S10SyntheticCard.Options())
 
         val result = SdCardScanAction(SdCardFileWrapper(card)).scan()
 
-        assertThat(result.strFile).isNotNull()
-        assertThat(result.strFile!!.relativePath).isEqualTo("STR.edf")
-        assertThat(result.strFile!!.crcPresent).isTrue()
-
-        assertThat(result.dataFiles).hasSize(9)
-        val firstPld =
+        val str = requireNotNull(result.strFile)
+        assertThat(str.relativePath).isEqualTo("STR.edf")
+        /* 真实卡上没有 STR.crc */
+        assertThat(str.crcPresent).isFalse()
+        /* 每夜 11 个数据文件:两段各 5 个,加 1 个零记录的空段 PLD */
+        assertThat(result.dataFiles).hasSize(DATA_FILES)
+        val firstNightPld =
             result.dataFiles.first {
-                it.stamp.kind == FileKind.PLD && it.relativePath.contains("20261130")
+                it.stamp.kind == FileKind.PLD && it.relativePath.contains("20261130_213005")
             }
-        assertThat(firstPld.stamp.startedAt).isEqualTo(LocalDateTime.of(2026, 11, 30, 21, 30, 5))
-        assertThat(firstPld.crcPresent).isTrue()
+        assertThat(firstNightPld.stamp.startedAt).isEqualTo(FIRST_SEGMENT_START)
+        assertThat(firstNightPld.crcPresent).isTrue()
+        /* 跳过清单:根目录两个非数据文件,其余是各数据文件的同名 .crc 占位 */
+        assertThat(result.skippedFiles.filter { !it.endsWith(CRC_SUFFIX) })
+            .containsExactlyInAnyOrder("Journal.dat", "Identification.tgt")
+        assertThat(result.skippedFiles).allMatch { !it.endsWith(EDF_SUFFIX) }
     }
 
     @Test
     fun `crc 占位文件缺失的文件标记为缺失`() {
         val card = tempDir.resolve("card")
-        S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 2, missingCrcOnFirstNight = true))
+        S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(missingCrcOnFirstNight = true))
 
         val result = SdCardScanAction(SdCardFileWrapper(card)).scan()
 
         val firstNightPlds = result.dataFiles.filter { it.stamp.kind == FileKind.PLD }
-        assertThat(firstNightPlds.first { it.relativePath.contains("20261130") }.crcPresent).isFalse()
-        assertThat(firstNightPlds.first { it.relativePath.contains("20261201") }.crcPresent).isTrue()
+        assertThat(firstNightPlds.first { it.relativePath.contains("20261130_213005") }.crcPresent).isFalse()
+        assertThat(firstNightPlds.first { it.relativePath.contains("20261201_081500") }.crcPresent).isTrue()
     }
 
     @Test
-    fun `非数据文件计入跳过清单`() {
+    fun `没有 STR 的目录不报 STR`() {
         val card = tempDir.resolve("card")
-        S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 1))
-
-        val result = SdCardScanAction(SdCardFileWrapper(card)).scan()
-
-        assertThat(result.skippedFiles).contains("Journal.dat", "Identification.tgt", "STR.crc")
-        assertThat(result.skippedFiles).allMatch { !it.endsWith(".edf") }
-    }
-
-    @Test
-    fun `没有 STR 文件的目录扫描后 STR 为空`() {
-        val card = tempDir.resolve("card")
-        S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 1, withoutStr = true))
+        S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(withoutStr = true))
 
         val result = SdCardScanAction(SdCardFileWrapper(card)).scan()
 
         assertThat(result.strFile).isNull()
-        assertThat(result.dataFiles).hasSize(3)
+        assertThat(result.dataFiles).hasSize(DATA_FILES)
+    }
+
+    private companion object {
+        /* 默认选项 3 夜,每夜 11 个数据文件 */
+        const val DATA_FILES = 33
+
+        const val EDF_SUFFIX = ".edf"
+        const val CRC_SUFFIX = ".crc"
+
+        val FIRST_SEGMENT_START = S10SyntheticCard.sessionDateOf(0).atTime(21, 30, 5)
     }
 }

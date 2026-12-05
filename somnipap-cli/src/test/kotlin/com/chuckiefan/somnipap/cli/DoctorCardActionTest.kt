@@ -18,13 +18,14 @@ class DoctorCardActionTest {
         S10SyntheticCard.writeCard(tempDir, S10SyntheticCard.Options(nights = 1))
         val action = DoctorCardAction()
 
-        val fresh = action.render(tempDir, LocalDate.of(2026, 12, 10)).single()
-        val expiring = action.render(tempDir, LocalDate.of(2026, 12, 29)).single()
-        val expired = action.render(tempDir, LocalDate.of(2027, 1, 5)).single()
+        /* 新夹具的第二段与空段文件落到次日,PLD 最新数据是第一夜次日(2026-12-01) */
+        val fresh = pldLine(action.render(tempDir, LocalDate.of(2026, 12, 10)))
+        val expiring = pldLine(action.render(tempDir, LocalDate.of(2026, 12, 29)))
+        val expired = pldLine(action.render(tempDir, LocalDate.of(2027, 1, 5)))
 
-        assertThat(fresh).contains("PLD").contains("距过期约 20 天").doesNotContain("即将过期")
-        assertThat(expiring).contains("距过期约 1 天").contains("即将过期,请尽快导入")
-        assertThat(expired).contains("已超出 30 天保留期 6 天").doesNotContain("即将过期")
+        assertThat(fresh).contains("PLD").contains("距过期约 21 天").doesNotContain("即将过期")
+        assertThat(expiring).contains("距过期约 2 天").contains("即将过期,请尽快导入")
+        assertThat(expired).contains("已超出 30 天保留期 5 天").doesNotContain("即将过期")
     }
 
     @Test
@@ -35,13 +36,21 @@ class DoctorCardActionTest {
     }
 
     @Test
-    fun `各类型只报告卡上存在的数据`() {
+    fun `各类型报告卡上存在的最新数据`() {
         S10SyntheticCard.writeCard(tempDir, S10SyntheticCard.Options(nights = 2))
 
         val lines = DoctorCardAction().render(tempDir, LocalDate.of(2026, 12, 10))
 
-        /* 合成卡不带 BRP 波形,只应出现 PLD 一行 */
-        assertThat(lines).hasSize(1)
-        assertThat(lines.single()).contains("PLD 卡上最新数据 2026-12-01")
+        /* 新夹具含 PLD 与 BRP;保留期提醒只收录这两类,不出现 SAD。第二夜的分段文件落到次日 */
+        assertThat(lines).hasSize(2)
+        assertThat(pldLine(lines)).contains("PLD 卡上最新数据 ${S10SyntheticCard.sessionDateOf(2)}")
+        assertThat(brpLine(lines)).contains("BRP 卡上最新数据 ${S10SyntheticCard.sessionDateOf(2)}")
+        assertThat(lines.none { it.startsWith("SAD") }).isTrue()
     }
+
+    /* 渲染行里的 PLD 一行 */
+    private fun pldLine(lines: List<String>): String = lines.first { it.contains("PLD 卡上最新数据") }
+
+    /* 渲染行里的 BRP 一行 */
+    private fun brpLine(lines: List<String>): String = lines.first { it.contains("BRP 卡上最新数据") }
 }
