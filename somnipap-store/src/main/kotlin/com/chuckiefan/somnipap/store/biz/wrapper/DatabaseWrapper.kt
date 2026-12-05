@@ -3,6 +3,7 @@ package com.chuckiefan.somnipap.store.biz.wrapper
 import com.chuckiefan.somnipap.store.biz.exceptions.StoreException
 import org.flywaydb.core.Flyway
 import org.flywaydb.core.api.FlywayException
+import org.flywaydb.core.api.exception.FlywayValidateException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
@@ -31,7 +32,8 @@ class DatabaseWrapper(private val dbPath: Path) {
                 .load()
                 .migrate()
         } catch (e: FlywayException) {
-            throw StoreException("数据库结构迁移失败: $dbPath: ${e.message}", e)
+            val remedy = (e as? FlywayValidateException)?.let(::remedyFor).orEmpty()
+            throw StoreException("数据库结构迁移失败: $dbPath: ${e.message}$remedy", e)
         } catch (e: SQLException) {
             throw StoreException("数据库结构迁移失败: $dbPath: ${e.message}", e)
         }
@@ -47,6 +49,13 @@ class DatabaseWrapper(private val dbPath: Path) {
         } catch (e: SQLException) {
             throw StoreException("数据库连接打开失败: $dbPath: ${e.message}", e)
         }
+    }
+
+    /* 校验失败的修复路径:结构脚本与建库时不一致,还是程序版本低于建库版本 */
+    private fun remedyFor(e: FlywayValidateException): String = if (e.message.orEmpty().contains("checksum mismatch", ignoreCase = true)) {
+        ";结构脚本与建库时不一致:开发阶段的库删除后重新导入即可,库内有卡上已不保留的夜时先备份库文件"
+    } else {
+        ";程序版本低于建库版本,请升级程序后再试"
     }
 
     /* WAL 与外键约束让本地库读写互不阻塞;忙等待超时避免并发读时立刻报库忙 */

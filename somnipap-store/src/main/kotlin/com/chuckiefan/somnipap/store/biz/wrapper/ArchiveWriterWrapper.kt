@@ -11,26 +11,27 @@ import java.nio.file.StandardCopyOption
  * 归档目录与数据库共同构成完整数据资产,数据库可随时从归档重建。
  */
 class ArchiveWriterWrapper(cardRoot: Path, archiveRoot: Path) {
-    /* 根目录取绝对规范形态,使越界断言(startsWith)对 ../ 形态可靠 */
-    private val cardRoot = cardRoot.toAbsolutePath().normalize()
+    /* 卡侧读取复用卡文件封装(词法越界与符号链接逃逸的检查只写一处) */
+    private val card = CardFileWrapper(cardRoot)
 
+    /* 根目录取绝对规范形态,使越界断言(startsWith)对 ../ 形态可靠 */
     private val archiveRoot = archiveRoot.toAbsolutePath().normalize()
 
     /** 复制归档文件(带 CRC 伴生文件),返回归档后的数据文件字节数;归档已存在同大小时跳过 */
     fun copyWithCrc(sourceRelative: String, targetRelative: String, bytes: Long): Long {
         copyOne(sourceRelative, targetRelative, bytes)
         val crcSource = sourceRelative.replaceSuffix(".edf", ".crc")
-        if (Files.isRegularFile(cardRoot.resolve(crcSource))) {
+        if (card.crcPresent(sourceRelative)) {
             copyOne(crcSource, targetRelative.replaceSuffix(".edf", ".crc"), 0L)
         }
         return bytes
     }
 
-    /* 单文件复制:目标已存在且同大小时视为已归档,跳过复制 */
+    /* 单文件复制:源文件须是卡根目录内的普通文件;目标已存在且同大小时视为已归档,跳过复制 */
     private fun copyOne(sourceRelative: String, targetRelative: String, expectedBytes: Long) {
-        val source = cardRoot.resolve(sourceRelative).normalize()
+        val source = card.regularFile(sourceRelative)
         val target = archiveRoot.resolve(targetRelative).normalize()
-        if (!source.startsWith(cardRoot) || !target.startsWith(archiveRoot)) {
+        if (!target.startsWith(archiveRoot)) {
             throw StoreException("归档路径越界,拒绝复制: $sourceRelative -> $targetRelative")
         }
         try {

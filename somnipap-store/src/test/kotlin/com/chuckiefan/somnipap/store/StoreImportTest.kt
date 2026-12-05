@@ -301,20 +301,90 @@ class StoreImportTest {
     fun `序列号与越界路径拒绝导入`() {
         val store = SomniPapStore(dbPath, archiveDir)
 
-        // 序列号会进入归档目录名,白名单外的拒绝
+        /* 序列号会进入归档目录名,白名单外的拒绝 */
         assertThatThrownBy {
             store.import(cardRoot, CardInventory(DeviceInfo("../evil", "ResMed"), emptyList(), emptyList()))
         }.isInstanceOf(StoreException::class.java)
 
-        // 相对路径不得越出卡根目录
+        /* 相对路径不得越出卡根目录 */
         assertThatThrownBy {
             store.import(cardRoot, singleFileInventory("../outside.edf"))
         }.isInstanceOf(StoreException::class.java)
 
-        // 绝对路径拒绝
+        /* 绝对路径拒绝 */
         assertThatThrownBy {
             store.import(cardRoot, singleFileInventory("/etc/passwd"))
         }.isInstanceOf(StoreException::class.java)
+    }
+
+    @Test
+    fun `空路径与等价路径的清单拒绝导入`() {
+        val store = SomniPapStore(dbPath, archiveDir)
+
+        /* 空白路径与化简后为空的路径都拒绝(否则会落到卡根目录上) */
+        assertThatThrownBy { store.import(cardRoot, singleFileInventory(" ")) }
+            .isInstanceOf(StoreException::class.java)
+            .hasMessageContaining("为空")
+        assertThatThrownBy { store.import(cardRoot, singleFileInventory("x/..")) }
+            .isInstanceOf(StoreException::class.java)
+            .hasMessageContaining("为空")
+
+        /* 同一夜两个文件规范化后是同一路径 */
+        val base = singleFileInventory("DATALOG/a.edf")
+        val session = base.sessions[0]
+        val twin = session.files[0].copy(path = "DATALOG/./a.edf")
+        assertThatThrownBy { store.import(cardRoot, base.copy(sessions = listOf(session.copy(files = session.files + twin)))) }
+            .isInstanceOf(StoreException::class.java)
+            .hasMessageContaining("出现多次")
+    }
+
+    @Test
+    fun `夜文件与卡级 STR 登记同路径时拒绝导入且不落库`() {
+        StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
+        val store = SomniPapStore(dbPath, archiveDir)
+        val session = StoreCardFixtures.inventoryOf(nights = 1).sessions[0]
+
+        /* 清单自相矛盾:一枚趋势文件登记在卡级 STR 的路径上 */
+        val stranger = session.files.first { it.kind == FileKind.PLD }.copy(path = "STR.edf")
+        val contradictory = CardInventory(
+            DeviceInfo(StoreCardFixtures.SERIAL, "ResMed"),
+            listOf(
+                session.copy(
+                    files =
+                    session.files + stranger,
+                ),
+            ),
+            emptyList(),
+        )
+        assertThatThrownBy { store.import(cardRoot, contradictory) }
+            .isInstanceOf(StoreException::class.java)
+            .hasMessageContaining("卡级 STR")
+
+        /* 整卡回滚:STR 登记与夜数据都不留下 */
+        assertThat(scalarLong("SELECT COUNT(*) FROM source_file")).isZero()
+        assertThat(scalarLong("SELECT COUNT(*) FROM session")).isZero()
+    }
+
+    @Test
+    fun `卡内符号链接指向卡外时拒绝导入`() {
+        StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
+        val outside = Files.writeString(tempDir.resolve("outside.txt"), "outside")
+        val linked = cardRoot.resolve(StoreCardFixtures.pldPath(StoreCardFixtures.firstNight()))
+        Files.delete(linked)
+        Files.createSymbolicLink(linked, outside)
+        val store = SomniPapStore(dbPath, archiveDir)
+
+        assertThatThrownBy { store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1)) }
+            .isInstanceOf(StoreException::class.java)
+            .hasMessageContaining("越界")
+
+        /* 卡外文件没有被复制进归档 */
+        val archived = if (Files.exists(archiveDir)) {
+            Files.walk(archiveDir).filter { Files.isRegularFile(it) }.toList()
+        } else {
+            emptyList()
+        }
+        assertThat(archived.none { Files.readString(it) == "outside" }).isTrue()
     }
 
     @Test

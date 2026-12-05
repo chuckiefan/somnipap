@@ -2,6 +2,7 @@ package com.chuckiefan.somnipap.store.biz.manager
 
 import com.chuckiefan.somnipap.core.inventory.CardInventory
 import com.chuckiefan.somnipap.core.inventory.FileKind
+import com.chuckiefan.somnipap.core.inventory.ParsedFile
 import com.chuckiefan.somnipap.core.inventory.SessionInventory
 import com.chuckiefan.somnipap.store.biz.action.AggregateMinuteAction
 import com.chuckiefan.somnipap.store.biz.action.HashSourceAction
@@ -73,14 +74,14 @@ class ImportManager(private val database: DatabaseWrapper) {
         sessionIds.forEach { sessionId -> minuteAction.rebuild(run.conn, sessionId) }
     }
 
-    /* 入口消毒:序列号白名单校验;相对路径规范化,阻断路径逃逸与等价路径多键 */
+    /* 入口消毒:序列号白名单校验;相对路径规范化,阻断路径逃逸、空路径与等价路径多键 */
     private fun sanitize(inventory: CardInventory): CardInventory {
         validateSerial(inventory.device.serialNumber)
         return inventory.copy(
             sessions =
             inventory.sessions.map { session ->
                 session.copy(
-                    files = session.files.map { it.copy(path = normalizePath(it.path)) },
+                    files = rejectDuplicatePaths(session.files.map { it.copy(path = normalizePath(it.path)) }),
                     unknownLabels = session.unknownLabels.map { it.copy(sourceFile = normalizePath(it.sourceFile)) },
                 )
             },
@@ -94,7 +95,16 @@ class ImportManager(private val database: DatabaseWrapper) {
         }
     }
 
-    /* 相对路径规范化:拒绝绝对路径与越出根目录的 .. 段 */
+    /* 等价路径检查:规范化后同一路径出现两次说明清单自相矛盾,入口处明确拒绝,不留给唯一键冲突回滚时只报一条 SQL 错误 */
+    private fun rejectDuplicatePaths(files: List<ParsedFile>): List<ParsedFile> {
+        val duplicated = files.groupBy { it.path }.filterValues { it.size > 1 }.keys
+        if (duplicated.isNotEmpty()) {
+            throw StoreException("清单内同一路径出现多次,拒绝导入: ${duplicated.joinToString()}")
+        }
+        return files
+    }
+
+    /* 相对路径规范化:拒绝绝对路径、空路径与越出根目录的 .. 段 */
     private fun normalizePath(raw: String): String {
         val path =
             try {
@@ -102,10 +112,19 @@ class ImportManager(private val database: DatabaseWrapper) {
             } catch (e: InvalidPathException) {
                 throw StoreException("文件路径非法: $raw", e)
             }
-        if (path.isAbsolute || path.normalize().startsWith(Path.of(".."))) {
-            throw StoreException("文件相对路径越界,拒绝导入: $raw")
+        val normalized = path.normalize()
+        val rejection =
+            when {
+                raw.isBlank() -> "文件相对路径为空"
+                path.isAbsolute -> "文件相对路径是绝对路径"
+                normalized.startsWith(Path.of("..")) -> "文件相对路径越出卡根目录"
+                normalized.toString().isEmpty() -> "文件相对路径化简后为空"
+                else -> null
+            }
+        if (rejection != null) {
+            throw StoreException("$rejection,拒绝导入: $raw")
         }
-        return path.normalize().toString()
+        return normalized.toString()
     }
 
     /* 单夜:计算源指纹后交给导入 action(跳过与合并由 action 判定) */

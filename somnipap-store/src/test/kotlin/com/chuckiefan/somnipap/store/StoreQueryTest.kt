@@ -121,6 +121,25 @@ class StoreQueryTest {
     }
 
     @Test
+    fun `事件页按偏移续取且负偏移按零处理`() {
+        StoreCardFixtures.writeCardFiles(cardRoot(), nights = 1)
+        val store = store()
+        store.import(cardRoot(), StoreCardFixtures.inventoryOf(nights = 1))
+        val query = store.query()
+
+        val first = query.events(EventQuery(firstNight, null, 1, 0))
+        val second = query.events(EventQuery(firstNight, null, 1, 1))
+
+        assertThat(first.nextOffset).isEqualTo(1)
+        assertThat(first.events.map { it.type }).containsExactly(RespiratoryEventType.OBSTRUCTIVE_APNEA)
+        assertThat(second.nextOffset).isNull()
+        assertThat(second.events.map { it.type }).containsExactly(RespiratoryEventType.HYPOPNEA)
+        assertThat(query.events(EventQuery(firstNight, null, 1, -5)).events.map { it.type })
+            .containsExactly(RespiratoryEventType.OBSTRUCTIVE_APNEA)
+        assertThat(query.events(EventQuery(firstNight, null, 1, 99)).nextOffset).isNull()
+    }
+
+    @Test
     fun `跨夜统计给出均值与中位数`() {
         StoreCardFixtures.writeCardFiles(cardRoot(), nights = 3)
         val store = store()

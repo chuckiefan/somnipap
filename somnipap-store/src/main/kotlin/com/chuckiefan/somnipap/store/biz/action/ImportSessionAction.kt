@@ -15,6 +15,7 @@ import com.chuckiefan.somnipap.store.biz.domain.EventDomain
 import com.chuckiefan.somnipap.store.biz.domain.SessionDomain
 import com.chuckiefan.somnipap.store.biz.domain.SourceFileDomain
 import com.chuckiefan.somnipap.store.biz.domain.TrendSampleDomain
+import com.chuckiefan.somnipap.store.biz.exceptions.StoreException
 import com.chuckiefan.somnipap.store.biz.factory.DomainFactory
 import com.chuckiefan.somnipap.store.biz.label.TrendColumnCatalog
 import com.chuckiefan.somnipap.store.biz.param.EventBatchParam
@@ -97,7 +98,7 @@ class ImportSessionAction {
         val kept = ArrayList<SourceFileDomain>()
         val movedFrom = ArrayList<Long>()
         incoming.forEach { file ->
-            val row = SourceFileService().findByPath(conn, target.deviceId, file.path)
+            val row = sessionRowOf(conn, target.deviceId, file)
             when {
                 row == null -> writeTargets += FileWriteTargetBo(file, null)
 
@@ -113,6 +114,15 @@ class ImportSessionAction {
         }
         val agedOut = dbFiles.count { db -> incoming.none { it.path == db.relativePath } }
         return SessionFilePlanBo(writeTargets, kept, agedOut, movedFrom.distinct(), basisChanged, incomingStart)
+    }
+
+    /* 按路径查登记行;卡级 STR 登记行(不归属任何夜)不能被夜文件复用:夜文件与它同路径说明清单自相矛盾 */
+    private fun sessionRowOf(conn: Connection, deviceId: Long, file: ParsedFile): SourceFileDomain? {
+        val row = SourceFileService().findByPath(conn, deviceId, file.path)
+        if (row != null && row.kind == FileKind.STR) {
+            throw StoreException("夜文件与卡级 STR 登记同路径,拒绝导入: ${file.path}")
+        }
+        return row
     }
 
     /* 既有夜的已登记文件(新夜为空表) */
