@@ -3,6 +3,10 @@ package com.chuckiefan.somnipap.resmed
 import com.chuckiefan.somnipap.core.inventory.FileKind
 import com.chuckiefan.somnipap.core.inventory.UnknownLabelKind
 import com.chuckiefan.somnipap.core.spi.DeviceAdapterRegistry
+import com.chuckiefan.somnipap.edf.testing.EdfFixtureWriter
+import com.chuckiefan.somnipap.edf.testing.FixtureRecord
+import com.chuckiefan.somnipap.edf.testing.FixtureSignal
+import com.chuckiefan.somnipap.edf.testing.FixtureSpec
 import com.chuckiefan.somnipap.resmed.api.sdk.ResMedS10Adapter
 import com.chuckiefan.somnipap.resmed.biz.exceptions.StrReadException
 import com.chuckiefan.somnipap.resmed.testing.S10SyntheticCard
@@ -11,7 +15,9 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
+import java.time.LocalDate
 
 /** 适配器门面:设备识别、全卡装配、正午切分归组、闲置日与未识别标签汇总 */
 class ResMedS10AdapterTest {
@@ -96,6 +102,20 @@ class ResMedS10AdapterTest {
     }
 
     @Test
+    fun `STR 记录乱序时闲置治疗日仍升序`() {
+        val first = S10SyntheticCard.FIRST_NIGHT
+        val card = tempDir.resolve("card")
+        /* Date 信号故意乱序(晚、早、中)给出三个治疗日;使用时长全为 0,全部闲置 */
+        writeIdleOnlyStr(card, listOf(first.plusDays(2), first, first.plusDays(1)))
+
+        val inventory = adapter.readCardInventory(card)
+
+        assertThat(inventory.sessions).isEmpty()
+        /* 内容与顺序:组装时显式排序的升序清单,而非 STR 记录顺序 */
+        assertThat(inventory.idleSessionDates).containsExactly(first, first.plusDays(1), first.plusDays(2))
+    }
+
+    @Test
     fun `跨正午的早晨文件归属前一日`() {
         val card = tempDir.resolve("card")
         S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 2, morningPldAfterFirstNight = true))
@@ -144,6 +164,57 @@ class ResMedS10AdapterTest {
         assertThat(inventory.sessions.map { it.events.size }.distinct()).containsExactly(EVENTS_PER_NIGHT)
     }
 
+    /* ---- 手写仅含 STR 的卡:最小信号集(Date 与 Duration),量程取夹具同款 ---- */
+
+    /* 写一个只有根目录 STR.edf 的卡:各条记录的 Date 按给定顺序,使用时长全为数字 0(闲置) */
+    private fun writeIdleOnlyStr(card: Path, dates: List<LocalDate>) {
+        Files.createDirectories(card)
+        val signals = listOf(dateSignal(), durationSignal())
+        val records =
+            dates.map { day ->
+                FixtureRecord(
+                    listOf(
+                        ShortArray(1) { day.toEpochDay().toInt().toShort() },
+                        ShortArray(1) { IDLE_DURATION_DIGITAL.toShort() },
+                    ),
+                )
+            }
+        EdfFixtureWriter.write(
+            FixtureSpec(
+                path = card.resolve("STR.edf"),
+                patient = "X X X X",
+                recording = "Startdate X X X SRN=${S10SyntheticCard.SERIAL}",
+                reserved = "EDF",
+                start = S10SyntheticCard.FIRST_NIGHT.atTime(12, 0),
+                recordDurationSeconds = STR_RECORD_DURATION_SECONDS,
+                signals = signals,
+                records = records,
+            ),
+        )
+    }
+
+    /* Date 信号:0..24836 ↔ 0..24836(值为距 1970-01-01 的天数) */
+    private fun dateSignal(): FixtureSignal = FixtureSignal(
+        "Date",
+        unit = "",
+        samplesPerRecord = 1,
+        physicalMinimum = 0.0,
+        physicalMaximum = 24836.0,
+        digitalMinimum = 0,
+        digitalMaximum = 24836,
+    )
+
+    /* 使用时长信号(Duration):0..1440 ↔ 0..1440;数字 0 读出 0 分钟,不构成有使用的夜 */
+    private fun durationSignal(): FixtureSignal = FixtureSignal(
+        "Duration",
+        unit = "min.",
+        samplesPerRecord = 1,
+        physicalMinimum = 0.0,
+        physicalMaximum = 1440.0,
+        digitalMinimum = 0,
+        digitalMaximum = 1440,
+    )
+
     private companion object {
         const val NIGHTS = 3
         const val LONG_NIGHTS = 30
@@ -162,6 +233,10 @@ class ResMedS10AdapterTest {
         const val UNKNOWN_PER_NIGHT = 3
 
         const val WITHIN = 1e-9
+
+        /* 手写 STR 的记录时长与闲置使用时长数字值 */
+        const val STR_RECORD_DURATION_SECONDS = 86400L
+        const val IDLE_DURATION_DIGITAL = 0
 
         /* 第一夜目录里次日早晨时间戳的 PLD(正午切分归第一夜) */
         const val MORNING_PLD_PATH = "DATALOG/20261130/20261201_091500_PLD.edf"

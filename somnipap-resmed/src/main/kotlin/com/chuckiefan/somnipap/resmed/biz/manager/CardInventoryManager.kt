@@ -43,7 +43,8 @@ class CardInventoryManager {
         val str = readStr(cardRoot, scan.strFile) ?: return null
         val accumulated = accumulateDays(cardRoot, scan, str.days)
         val sessions = accumulated.days.map { (date, day) -> day.toSessionInventory(date) }.sortedBy { it.session.sessionDate }
-        return CardInventory(DeviceInfo(str.serial, brand), sessions, scan.skippedFiles, accumulated.idleDates)
+        /* 闲置治疗日显式排序保证升序,不依赖 STR 记录顺序 */
+        return CardInventory(DeviceInfo(str.serial, brand), sessions, scan.skippedFiles, accumulated.idleDates.sorted())
     }
 
     /** 设备识别:STR.edf 的录制附加字段内嵌 SRN 序列号(格式事实底册第 3 节)。
@@ -115,7 +116,7 @@ class CardInventoryManager {
         /** 治疗日 → 该日的装配累积 */
         val days: MutableMap<LocalDate, SessionDayBo> = LinkedHashMap()
 
-        /** 未成夜的闲置治疗日(STR 记录顺序,即升序) */
+        /** 未成夜的闲置治疗日(按 STR 记录顺序累积;升序由组装清单时的显式排序保证) */
         val idleDates: MutableList<LocalDate> = ArrayList()
 
         /* 分夜数据文件解析进所属日 */
