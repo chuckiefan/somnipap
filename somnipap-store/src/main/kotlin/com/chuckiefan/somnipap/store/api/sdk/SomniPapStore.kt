@@ -5,7 +5,7 @@ import com.chuckiefan.somnipap.core.query.SessionQuery
 import com.chuckiefan.somnipap.store.biz.bo.ImportReportBo
 import com.chuckiefan.somnipap.store.biz.manager.ImportManager
 import com.chuckiefan.somnipap.store.biz.manager.QueryManager
-import com.chuckiefan.somnipap.store.biz.param.ImportReq
+import com.chuckiefan.somnipap.store.biz.param.ImportParam
 import com.chuckiefan.somnipap.store.biz.wrapper.DatabaseWrapper
 import java.nio.file.Path
 import java.time.LocalDate
@@ -23,10 +23,10 @@ class SomniPapStore(dbPath: Path) {
     }
 
     /**
-     * 全卡导入:按源指纹增量跳过,文件粒度合并,[ImportReq.force] 时强制重扫。
-     * 卡上文件的哈希与归档复制以 [ImportReq.cardRoot] 为来源;样本经 [ImportReq.sampleLoader] 按序列现读。
+     * 全卡导入:按源指纹增量跳过,文件粒度合并,[ImportParam.force] 时强制重扫。
+     * 卡上文件的哈希与归档复制以 [ImportParam.cardRoot] 为来源;样本经 [ImportParam.sampleLoader] 按序列现读。
      */
-    fun import(request: ImportReq): ImportReportBo = ImportManager(database).import(request)
+    fun import(request: ImportParam): ImportReportBo = ImportManager(database).import(request)
 
     /** 查询接口:命令行核对命令与 MCP 查询工具共用同一实现 */
     fun query(): SessionQuery = QueryManager(database)

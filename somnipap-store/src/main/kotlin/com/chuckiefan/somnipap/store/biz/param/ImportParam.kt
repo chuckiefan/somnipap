@@ -5,7 +5,7 @@ import com.chuckiefan.somnipap.core.trend.TrendSeries
 import java.nio.file.Path
 
 /** 一次全卡导入的入参 */
-data class ImportReq(
+data class ImportParam(
     /** 卡根目录(哈希与归档复制的来源) */
     val cardRoot: Path,
     /** 适配器装配的全卡解析清单 */

@@ -8,7 +8,7 @@ import com.chuckiefan.somnipap.core.query.EventQuery
 import com.chuckiefan.somnipap.core.summary.SummaryMetric
 import com.chuckiefan.somnipap.core.trend.TrendChannel
 import com.chuckiefan.somnipap.store.api.sdk.SomniPapStore
-import com.chuckiefan.somnipap.store.biz.param.ImportReq
+import com.chuckiefan.somnipap.store.biz.param.ImportParam
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.Test
@@ -37,7 +37,7 @@ class StoreQueryTest {
         options: StoreCardFixtures.InventoryOptions = StoreCardFixtures.InventoryOptions(),
     ) {
         val request =
-            ImportReq(
+            ImportParam(
                 cardRoot(),
                 StoreCardFixtures.inventoryOf(nights, options),
                 archiveDir(),

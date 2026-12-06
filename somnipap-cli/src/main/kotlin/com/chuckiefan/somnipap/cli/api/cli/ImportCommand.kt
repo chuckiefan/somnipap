@@ -5,7 +5,7 @@ import com.chuckiefan.somnipap.cli.biz.action.RenderImportReportAction
 import com.chuckiefan.somnipap.cli.biz.action.RenderInventoryAction
 import com.chuckiefan.somnipap.core.spi.DeviceAdapterRegistry
 import com.chuckiefan.somnipap.store.api.sdk.SomniPapStore
-import com.chuckiefan.somnipap.store.biz.param.ImportReq
+import com.chuckiefan.somnipap.store.biz.param.ImportParam
 import picocli.CommandLine.Command
 import picocli.CommandLine.Model.CommandSpec
 import picocli.CommandLine.Option
@@ -47,7 +47,7 @@ class ImportCommand : Runnable {
             return
         }
         importAndRender(
-            ImportReq(cardPath, inventory, archive ?: config.archiveDir, full) { series ->
+            ImportParam(cardPath, inventory, archive ?: config.archiveDir, full) { series ->
                 resolved.adapter.readSamples(cardPath, series)
             },
             db ?: config.dbPath,
@@ -55,7 +55,7 @@ class ImportCommand : Runnable {
     }
 
     /* 正式导入:写库并归档,打印逐夜结果 */
-    private fun importAndRender(request: ImportReq, dbPath: Path) {
+    private fun importAndRender(request: ImportParam, dbPath: Path) {
         val report = SomniPapStore(dbPath).import(request)
         RenderImportReportAction().render(report).forEach { line -> spec.commandLine().out.println(line) }
     }

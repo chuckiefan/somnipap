@@ -16,7 +16,7 @@ import com.chuckiefan.somnipap.store.biz.bo.SessionOutcomeBo
 import com.chuckiefan.somnipap.store.biz.domain.DeviceDomain
 import com.chuckiefan.somnipap.store.biz.exceptions.StoreException
 import com.chuckiefan.somnipap.store.biz.param.HashInputParam
-import com.chuckiefan.somnipap.store.biz.param.ImportReq
+import com.chuckiefan.somnipap.store.biz.param.ImportParam
 import com.chuckiefan.somnipap.store.biz.param.ImportSessionTargetParam
 import com.chuckiefan.somnipap.store.biz.param.ImportStrTargetParam
 import com.chuckiefan.somnipap.store.biz.wrapper.ArchiveWriterWrapper
@@ -40,7 +40,7 @@ class ImportManager(private val database: DatabaseWrapper) {
     private val minuteAction = AggregateMinuteAction()
 
     /** 导入全卡清单,返回逐夜结果报告 */
-    fun import(request: ImportReq): ImportReportBo {
+    fun import(request: ImportParam): ImportReportBo {
         archive(request).createRoot()
         val conn = database.open()
         try {
@@ -182,7 +182,7 @@ class ImportManager(private val database: DatabaseWrapper) {
     private fun translated(e: Exception): StoreException = if (e is StoreException) e else StoreException("导入失败,已回滚: ${e.message}", e)
 
     /* 归档写入封装(目录创建与复制的实现所在) */
-    private fun archive(request: ImportReq) = ArchiveWriterWrapper(request.cardRoot, request.archiveDir)
+    private fun archive(request: ImportParam) = ArchiveWriterWrapper(request.cardRoot, request.archiveDir)
 
     private companion object {
         /* 序列号白名单:进入归档目录名的值必须完全匹配 */
@@ -190,5 +190,5 @@ class ImportManager(private val database: DatabaseWrapper) {
     }
 
     /* 一次导入运行的过程数据 */
-    private data class ImportRun(val conn: Connection, val request: ImportReq, val at: LocalDateTime)
+    private data class ImportRun(val conn: Connection, val request: ImportParam, val at: LocalDateTime)
 }

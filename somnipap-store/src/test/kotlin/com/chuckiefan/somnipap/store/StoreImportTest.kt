@@ -14,7 +14,7 @@ import com.chuckiefan.somnipap.core.trend.TrendSeries
 import com.chuckiefan.somnipap.store.api.sdk.SomniPapStore
 import com.chuckiefan.somnipap.store.biz.bo.ImportAction
 import com.chuckiefan.somnipap.store.biz.exceptions.StoreException
-import com.chuckiefan.somnipap.store.biz.param.ImportReq
+import com.chuckiefan.somnipap.store.biz.param.ImportParam
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -530,7 +530,7 @@ class StoreImportTest {
         inventory: CardInventory,
         force: Boolean = false,
         loader: (TrendSeries) -> List<Double?> = StoreCardFixtures::sampleLoader,
-    ): ImportReq = ImportReq(cardRoot, inventory, archiveDir, force, loader)
+    ): ImportParam = ImportParam(cardRoot, inventory, archiveDir, force, loader)
 
     /* 两个 EVE 标注文件的单夜清单:第一段一条事件,第二段按 eve2Events 条 */
     private fun twoEveInventory(night: LocalDate, eve2Events: Int): CardInventory {
