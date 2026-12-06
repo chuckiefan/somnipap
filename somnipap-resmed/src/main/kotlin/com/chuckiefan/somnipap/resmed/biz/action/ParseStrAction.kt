@@ -10,6 +10,7 @@ import com.chuckiefan.somnipap.resmed.biz.HeaderStart
 import com.chuckiefan.somnipap.resmed.biz.NoonSplit
 import com.chuckiefan.somnipap.resmed.biz.bo.DailySummaryBo
 import com.chuckiefan.somnipap.resmed.biz.label.S10LabelCatalog
+import com.chuckiefan.somnipap.resmed.biz.label.SettingCodes
 import com.chuckiefan.somnipap.resmed.biz.label.SettingKey
 import com.chuckiefan.somnipap.resmed.biz.label.SignalMapping
 import java.time.LocalDate
@@ -23,7 +24,7 @@ import kotlin.math.roundToInt
  * 信号按 [S10LabelCatalog] 的 STR 分表查归宿:Summary 乘 scale 后进指标(NaN 丢弃),
  * Setting 汇进治疗设置,Recognized 跳过;未收录标签进未识别清单,数值不进指标。
  * 记录日期优先取 Date 信号(距 1970-01-01 的天数),缺失或 NaN 时按正午切分推算。
- * 治疗设置的 mode 与 eprType 是设备代码,含义待设备屏幕确认,确认后建对照表(待办)。
+ * 治疗设置的 mode 与 eprType 是设备代码,经 [SettingCodes] 转成名称,未收录的代码为空。
  */
 class ParseStrAction {
     fun parse(reader: EdfFileReader, relativePath: String): List<DailySummaryBo> {
@@ -109,18 +110,25 @@ class ParseStrAction {
             val values = settingValues(recordIndex)
             val settings =
                 TherapySettings(
-                    mode = null,
+                    mode = codeNameOf(values[SettingKey.MODE], SettingCodes.MODE_NAMES),
                     minPressure = values[SettingKey.MIN_PRESSURE]?.takeIf { it.isFinite() },
                     maxPressure = values[SettingKey.MAX_PRESSURE]?.takeIf { it.isFinite() },
-                    eprType = null,
+                    eprType = codeNameOf(values[SettingKey.EPR_TYPE], SettingCodes.EPR_TYPE_NAMES),
                     eprLevel = eprLevelOf(values),
                 )
-            return if (settings.minPressure == null && settings.maxPressure == null && settings.eprLevel == null) {
-                null
-            } else {
-                settings
-            }
+            return settings.takeUnless { it.isBlank() }
         }
+
+        /* 设备代码转名称:物理值四舍五入成整数后查对照表;值缺失或代码未收录时为 null */
+        private fun codeNameOf(value: Double?, names: Map<Int, String>): String? {
+            if (value == null || !value.isFinite()) {
+                return null
+            }
+            return names[value.roundToInt()]
+        }
+
+        /* 五项治疗设置是否全为空 */
+        private fun TherapySettings.isBlank(): Boolean = listOf(mode, minPressure, maxPressure, eprType, eprLevel).all { it == null }
 
         /* Setting 映射信号的原始取值表(可能为 NaN) */
         private fun settingValues(recordIndex: Long): Map<SettingKey, Double> {

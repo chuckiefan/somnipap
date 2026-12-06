@@ -61,9 +61,9 @@ class ParseStrTest {
         assertThat(settings.minPressure).isCloseTo(S10SyntheticCard.minPressure(n), within(WITHIN))
         assertThat(settings.maxPressure).isCloseTo(S10SyntheticCard.maxPressure(), within(WITHIN))
         assertThat(settings.eprLevel).isEqualTo(S10SyntheticCard.eprLevel().toInt())
-        /* mode 与 eprType 是设备代码,对照表未建,均为空 */
-        assertThat(settings.mode).isNull()
-        assertThat(settings.eprType).isNull()
+        /* mode 与 eprType 按对照表转成名称(夹具的两个代码都是 1) */
+        assertThat(settings.mode).isEqualTo(MODE_NAME)
+        assertThat(settings.eprType).isEqualTo(EPR_TYPE_NAME)
         assertThat(day.unknownLabels).isEmpty()
     }
 
@@ -150,6 +150,49 @@ class ParseStrTest {
             assertThat(settings.minPressure).isCloseTo(MIN_PRESS_PHYSICAL, within(WITHIN))
             assertThat(settings.maxPressure).isCloseTo(MAX_PRESS_PHYSICAL, within(WITHIN))
         }
+    }
+
+    @Test
+    fun `治疗模式与 EPR 类型按对照表转成名称`() {
+        val card = tempDir.resolve("card")
+        S10SyntheticCard.writeCard(card, S10SyntheticCard.Options(nights = 1))
+
+        /* 夹具的 Mode 与 S.EPR.EPRType 都是代码 1 */
+        val settings = requireNotNull(parseStr(card)[0].settings)
+        assertThat(settings.mode).isEqualTo(MODE_NAME)
+        assertThat(settings.eprType).isEqualTo(EPR_TYPE_NAME)
+    }
+
+    @Test
+    fun `未收录的治疗模式与 EPR 类型代码为空`() {
+        val card = tempDir.resolve("card")
+        val values =
+            listOf(
+                SignalValue(flagSignal("Mode"), UNLISTED_CODE),
+                SignalValue(flagSignal("S.EPR.EPRType"), UNLISTED_CODE),
+                SignalValue(pressSignal("S.AS.MinPress"), MIN_PRESS_DIGITAL),
+            )
+        writeStr(card, LocalDateTime.of(2026, 11, 30, 12, 0, 0), StrSpec(values, records = 1))
+
+        val settings = requireNotNull(parseStr(card)[0].settings)
+        assertThat(settings.mode).isNull()
+        assertThat(settings.eprType).isNull()
+        assertThat(settings.minPressure).isCloseTo(MIN_PRESS_PHYSICAL, within(WITHIN))
+    }
+
+    @Test
+    fun `只有治疗模式可识别时也有治疗设置`() {
+        val card = tempDir.resolve("card")
+        /* 压力与 EPR 信号都不在,仅凭模式也产出治疗设置 */
+        val values = listOf(SignalValue(flagSignal("Mode"), LISTED_CODE))
+        writeStr(card, LocalDateTime.of(2026, 11, 30, 12, 0, 0), StrSpec(values, records = 1))
+
+        val settings = requireNotNull(parseStr(card)[0].settings)
+        assertThat(settings.mode).isEqualTo(MODE_NAME)
+        assertThat(settings.minPressure).isNull()
+        assertThat(settings.maxPressure).isNull()
+        assertThat(settings.eprType).isNull()
+        assertThat(settings.eprLevel).isNull()
     }
 
     /* 单文件的 STR 解析 */
@@ -245,6 +288,14 @@ class ParseStrTest {
         const val STR_SIGNAL_COUNT = 80
         const val RECORD_DURATION_SECONDS = 86400L
         const val WITHIN = 1e-9
+
+        /* 项目方确认过的治疗模式与 EPR 类型名称(代码 1) */
+        const val MODE_NAME = "全自动正压通气"
+        const val EPR_TYPE_NAME = "全部时间"
+
+        /* 治疗模式与 EPR 类型的设备代码:1 已收录,2 未收录 */
+        const val LISTED_CODE = 1
+        const val UNLISTED_CODE = 2
 
         /* EPR 关闭场景的手写信号值 */
         const val EPR_DISABLE = 0
