@@ -9,7 +9,7 @@ import com.chuckiefan.somnipap.edf.biz.exceptions.EdfReadException
 
 /**
  * EDF 记录布局:按信号在文件中的顺序排出各信号在单条数据记录内的字节区间,
- * 校验子头量程与数据区长度。EDF+ 文件必须含标注通道。
+ * 校验子头量程与数据区长度。EDF+ 文件必须含标注通道;有数据记录时单条记录必须占字节。
  */
 class EdfLayoutAction {
     /** 装配文件本体;内容不合式时抛出 EdfReadException */
@@ -18,6 +18,7 @@ class EdfLayoutAction {
         val offsets = offsets(rawSignals)
         val recordSize = rawSignals.sumOf { it.samplesPerRecord * BYTES_PER_SAMPLE }
         val recordBytes = main.recordCount * recordSize
+        requireRecordBytes(main, recordSize)
         if (bytes.size < main.headerSize + recordBytes) {
             throw EdfReadException("EDF 文件格式错误: 数据区截断,不足 $recordBytes 字节")
         }
@@ -43,6 +44,13 @@ class EdfLayoutAction {
             val start = offset
             offset += signal.samplesPerRecord * BYTES_PER_SAMPLE
             signal.fileIndex to start
+        }
+    }
+
+    /* 记录字节:有数据记录时单条记录必须占字节;全部信号每记录采样数为 0 的记录不携带任何数据,文件不合式 */
+    private fun requireRecordBytes(main: EdfMainHeaderBo, recordSize: Int) {
+        if (main.recordCount > 0 && recordSize == 0) {
+            throw EdfReadException("EDF 文件格式错误: 记录数为 ${main.recordCount},但单条数据记录没有字节")
         }
     }
 

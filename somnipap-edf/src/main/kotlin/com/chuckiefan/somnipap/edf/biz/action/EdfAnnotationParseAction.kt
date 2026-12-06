@@ -7,14 +7,30 @@ import com.chuckiefan.somnipap.edf.biz.exceptions.EdfReadException
 /**
  * EDF+ 标注(TAL)解析:取出每条数据记录里全部标注通道的字节,拆成标注清单。
  * 每条记录的首条标注是时间基准标注,不进入清单;起始与时长以秒为单位,相对录制起点。
+ * 首条不是时间基准标注的记录不合式,整份文件拒收,不静默丢弃标注正文。
  */
 class EdfAnnotationParseAction {
     /** 解析整个文件的标注 */
     fun parseAll(file: EdfFileBo): List<EdfAnnotationBo> =
         (0L until file.main.recordCount).flatMap { record -> parse(recordBytes(file, record)) }
 
-    /** 解析一条记录的标注字节;首条是时间基准标注,不进入结果 */
-    fun parse(bytes: ByteArray): List<EdfAnnotationBo> = sentences(bytes).drop(1).map { annotation(it) }
+    /** 解析一条记录的标注字节;首条须为时间基准标注,不进入结果;记录没有标注时为空 */
+    fun parse(bytes: ByteArray): List<EdfAnnotationBo> {
+        val sentences = sentences(bytes)
+        if (sentences.isEmpty()) {
+            return emptyList()
+        }
+        requireTimekeeping(sentences.first())
+        return sentences.drop(1).map { annotation(it) }
+    }
+
+    /* 记录首条须为时间基准标注(有起始、无时长、无文本);否则是文件不合式 */
+    private fun requireTimekeeping(first: ByteArray) {
+        val head = annotation(first)
+        if (head.durationSeconds != null || head.text.isNotEmpty()) {
+            throw EdfReadException("EDF+ 标注格式错误: 记录的首条标注不是时间基准标注")
+        }
+    }
 
     /* 第 record 条记录里全部标注通道的字节,按信号顺序拼接 */
     private fun recordBytes(file: EdfFileBo, record: Long): ByteArray {
@@ -63,9 +79,14 @@ class EdfAnnotationParseAction {
         return EdfAnnotationBo(seconds(onset, "起始"), duration?.let { seconds(it, "时长") }, text(body))
     }
 
-    /* TAL 数字(秒):非负数带正号前缀 */
-    private fun seconds(bytes: ByteArray, label: String): Double = bytes.toString(Charsets.UTF_8).trim().removePrefix("+").toDoubleOrNull()
-        ?: throw EdfReadException("EDF+ 标注格式错误: $label 不是数字")
+    /* TAL 数字(秒):非负数带正号前缀;NaN 与无穷不合式 */
+    private fun seconds(bytes: ByteArray, label: String): Double {
+        val value = bytes.toString(Charsets.UTF_8).trim().removePrefix("+").toDoubleOrNull()
+        if (value == null || !value.isFinite()) {
+            throw EdfReadException("EDF+ 标注格式错误: $label 不是数字")
+        }
+        return value
+    }
 
     /* 标注文本:至下一个分隔符为止 */
     private fun text(bytes: ByteArray): String {

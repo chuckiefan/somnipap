@@ -23,7 +23,13 @@ object EdfFieldText {
     fun integer(bytes: ByteArray, field: Field): Int =
         text(bytes, field).toIntOrNull() ?: throw EdfReadException("EDF 文件格式错误: ${field.label}不是整数: '${text(bytes, field)}'")
 
-    /** 字段小数;不是数字时抛出 EdfReadException */
-    fun decimal(bytes: ByteArray, field: Field): Double =
-        text(bytes, field).toDoubleOrNull() ?: throw EdfReadException("EDF 文件格式错误: ${field.label}不是数字: '${text(bytes, field)}'")
+    /** 字段小数;不是数字,或是 NaN、无穷这类非有限值时抛出 EdfReadException */
+    fun decimal(bytes: ByteArray, field: Field): Double {
+        val text = text(bytes, field)
+        val value = text.toDoubleOrNull()
+        if (value == null || !value.isFinite()) {
+            throw EdfReadException("EDF 文件格式错误: ${field.label}不是有限数字: '$text'")
+        }
+        return value
+    }
 }

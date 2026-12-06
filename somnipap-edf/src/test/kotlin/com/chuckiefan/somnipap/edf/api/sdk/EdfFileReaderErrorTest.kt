@@ -197,6 +197,50 @@ class EdfFileReaderErrorTest {
             .hasMessageContaining("量程或采样数不合式")
     }
 
+    @Test
+    fun `记录时长不是有限数字时拒收`() {
+        val file = tempDir.resolve("plain.edf")
+        TestFixtures.writePlainEdf(file)
+        patched(file, 244, "NaN     ")
+
+        assertThatThrownBy { EdfFileReader.open(file) }
+            .isInstanceOf(EdfReadException::class.java)
+            .hasMessageContaining("记录时长不是有限数字")
+    }
+
+    @Test
+    fun `信号的物理量程不是有限数字时拒收`() {
+        val file = tempDir.resolve("single.edf")
+        writeSingleSignalEdf(file)
+        /* 物理量程上限是第 5 个字段组:偏移 = 256 + (16 + 80 + 8 + 8)×1 */
+        patched(file, 256 + 112 * 1, "Infinity ")
+
+        assertThatThrownBy { EdfFileReader.open(file) }
+            .isInstanceOf(EdfReadException::class.java)
+            .hasMessageContaining("信号的物理量程上限 不是有限数字")
+    }
+
+    @Test
+    fun `有数据记录但单条记录没有字节时拒收`() {
+        val file = tempDir.resolve("empty-records.edf")
+        EdfFixtureWriter.write(
+            FixtureSpec(
+                path = file,
+                patient = "FIXTURE PATIENT",
+                recording = "FIXTURE RECORDING",
+                reserved = null,
+                start = TestFixtures.START,
+                recordDurationSeconds = 1,
+                signals = listOf(FixtureSignal(label = "Flow", unit = "L/s", samplesPerRecord = 0)),
+                records = List(5) { FixtureRecord(samples = listOf(ShortArray(0))) },
+            ),
+        )
+
+        assertThatThrownBy { EdfFileReader.open(file) }
+            .isInstanceOf(EdfReadException::class.java)
+            .hasMessageContaining("单条数据记录没有字节")
+    }
+
     /** 把 text 的 US-ASCII 字节原地写进文件从 offset 起的位置 */
     private fun patched(file: Path, offset: Int, text: String) {
         val bytes = Files.readAllBytes(file)

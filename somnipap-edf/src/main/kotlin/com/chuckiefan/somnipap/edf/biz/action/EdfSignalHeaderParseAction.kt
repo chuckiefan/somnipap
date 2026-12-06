@@ -50,9 +50,15 @@ class EdfSignalHeaderParseAction {
         }
     }
 
-    /* 字段小数;不是数字时抛出 EdfReadException */
-    private fun number(fields: Map<String, String>, label: String): Double = fields.getValue(label).toDoubleOrNull()
-        ?: throw EdfReadException("EDF 文件格式错误: 信号的$label 不是数字: '${fields.getValue(label)}'")
+    /* 字段小数;不是数字,或是 NaN、无穷这类非有限值时抛出 EdfReadException */
+    private fun number(fields: Map<String, String>, label: String): Double {
+        val text = fields.getValue(label)
+        val value = text.toDoubleOrNull()
+        if (value == null || !value.isFinite()) {
+            throw EdfReadException("EDF 文件格式错误: 信号的$label 不是有限数字: '$text'")
+        }
+        return value
+    }
 
     /* 字段整数;不是整数时抛出 EdfReadException */
     private fun integer(fields: Map<String, String>, label: String): Int = fields.getValue(label).toIntOrNull()
