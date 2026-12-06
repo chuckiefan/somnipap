@@ -234,9 +234,9 @@ object EdfFixtureWriter {
     }
 
     /**
-     * 组装单个标注的 TAL 字节序列。底层库要求:时长控制字节(0x15)必须紧跟
-     * 起始时刻数字(由它闭合起始字段),时长字段再以 0x15 闭合;无时长时
-     * 起始字段由 0x15 闭合。即:+起始 [21 时长] 20 文本 20 00。
+     * 组装单个标注的 TAL 字节序列(EDF+ 约定):带时长时,起始时刻以时长控制字节(0x15)
+     * 闭合、时长再以 0x14 闭合;无时长时起始时刻直接以 0x14 闭合。
+     * 即:+起始 [21 时长] 20 文本 20 00。
      */
     private fun tal(onsetSeconds: Double, durationSeconds: Double?, text: String): List<Byte> {
         val bytes = ArrayList<Byte>()

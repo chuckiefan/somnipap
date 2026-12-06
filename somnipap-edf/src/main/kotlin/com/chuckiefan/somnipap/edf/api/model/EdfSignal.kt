@@ -4,7 +4,7 @@ package com.chuckiefan.somnipap.edf.api.model
 data class EdfSignal(
     /** 信号在文件中的序号,从 0 起 */
     val index: Int,
-    /** 信号标签;设备本地化语言会体现在这里(中文设备的标签是中文) */
+    /** 信号标签;S10 的标签不随设备界面语言本地化(中文界面的设备写的也是英文标签) */
     val label: String,
     val transducer: String,
     val physicalUnit: String,
