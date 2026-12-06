@@ -49,7 +49,7 @@ The command prints a summary (how many nights were imported, refreshed and skipp
 | `--full` | Ignore incremental state and re-parse every file (still idempotent) |
 | `--db` / `--archive` | Override database and archive paths |
 
-> **Validation status**: structural and end-to-end validation has been completed on one real device (AirSense 10 series) — every EDF file reads, per-night assembly reports no unknown labels, and the full import-and-query chain passes. Values were cross-checked against an OSCAR export of the same card (13 therapy days): every respiratory event matches, all 2-second samples of pressure, EPAP and flow limitation match, and the daily percentiles match; therapy settings match the device's own settings. The other channels (leak and the rest) were only checked for internal consistency, and **device-screen or myAir readings have not been compared directly**. For the first import of a different card, still start with `--dry-run`.
+> **Validation status**: structural and end-to-end validation has been completed on one real device (AirSense 10 series) — every EDF file reads, per-night assembly reports no unknown labels, and the full import-and-query chain passes. Values were cross-checked against an independent tool's export of the same card (13 therapy days): every respiratory event matches, all 2-second samples of pressure, EPAP and flow limitation match, and the daily percentiles match; therapy settings match the device's own settings. The other channels (leak and the rest) were only checked for internal consistency, and **device-screen or myAir readings have not been compared directly**. For the first import of a different card, still start with `--dry-run`.
 
 ### 3. Connect an MCP client
 
