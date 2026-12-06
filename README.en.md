@@ -41,7 +41,7 @@ java -jar somnipap-0.1.0-all.jar import --card /Volumes/RESMED
 
 > The default database and archive directory live under `~/.somnipap/`; override with `--db`/`--archive` or a config file (below). `import` is incremental by default: repeat runs only add new data, already-imported nights are never duplicated.
 
-The command prints a per-night report (date, usage hours, AHI, event counts). Options:
+The command prints a summary (how many nights were imported, refreshed and skipped) and a per-night report (date, trend sample rows, event count, file count); usage hours and AHI are shown by `--dry-run`. Options:
 
 | Option | Effect |
 |---|---|
