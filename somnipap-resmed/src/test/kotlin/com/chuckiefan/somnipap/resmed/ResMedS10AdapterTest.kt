@@ -76,6 +76,9 @@ class ResMedS10AdapterTest {
 
         val inventory = adapter.readCardInventory(card)
 
+        /* 清单头的设备标识取自 STR 的序列号 */
+        assertThat(inventory.device.serialNumber).isEqualTo(S10SyntheticCard.SERIAL)
+        assertThat(inventory.device.brand).isEqualTo("ResMed")
         assertThat(inventory.sessions).hasSize(NIGHTS)
         val first = inventory.sessions[0]
         assertThat(first.session.sessionDate).isEqualTo(S10SyntheticCard.sessionDateOf(0))

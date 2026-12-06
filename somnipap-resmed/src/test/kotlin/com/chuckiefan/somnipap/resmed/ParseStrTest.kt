@@ -48,10 +48,15 @@ class ParseStrTest {
     /* 治疗夜 n 的指标与治疗设置 */
     private fun assertUsedDay(day: DailySummaryBo, n: Int) {
         assertThat(day.metrics[SummaryMetric.AHI]).isCloseTo(S10SyntheticCard.ahi(n), within(WITHIN))
+        assertThat(day.metrics[SummaryMetric.AI]).isCloseTo(S10SyntheticCard.ai(n), within(WITHIN))
+        assertThat(day.metrics[SummaryMetric.HI]).isCloseTo(S10SyntheticCard.hi(n), within(WITHIN))
         assertThat(day.metrics[SummaryMetric.LEAK_MEDIAN]).isCloseTo(S10SyntheticCard.leakMedian(n), within(WITHIN))
         assertThat(day.metrics[SummaryMetric.LEAK_95P]).isCloseTo(S10SyntheticCard.leak95p(n), within(WITHIN))
         assertThat(day.metrics[SummaryMetric.LEAK_MAX]).isCloseTo(S10SyntheticCard.leakMax(), within(WITHIN))
         assertThat(day.metrics[SummaryMetric.PRESSURE_MEDIAN]).isCloseTo(S10SyntheticCard.pressureMedian(n), within(WITHIN))
+        /* 治疗压力三元组落点是 TgtIPAP 的中位数、95 分位与最大值(不是 TgtEPAP) */
+        assertThat(day.metrics[SummaryMetric.PRESSURE_95P]).isCloseTo(S10SyntheticCard.pressure95p(n), within(WITHIN))
+        assertThat(day.metrics[SummaryMetric.PRESSURE_MAX]).isCloseTo(S10SyntheticCard.pressureMax(n), within(WITHIN))
         assertThat(day.metrics[SummaryMetric.TIDAL_VOLUME_MEDIAN]).isCloseTo(S10SyntheticCard.tidalVolumeMedian(), within(WITHIN))
         assertThat(
             day.metrics[SummaryMetric.MINUTE_VENTILATION_MEDIAN],
