@@ -49,7 +49,7 @@ The command prints a summary (how many nights were imported, refreshed and skipp
 | `--full` | Ignore incremental state and re-parse every file (still idempotent) |
 | `--db` / `--archive` | Override database and archive paths |
 
-> **Validation status**: structural and end-to-end validation has been completed on one real device (AirSense 10 series) — every EDF file reads, per-night assembly reports no unknown labels, and the full import-and-query chain passes; **values have not been cross-checked against the device screen or myAir yet**, and the therapy-mode code meanings are pending confirmation. For the first import of a different card, still start with `--dry-run`.
+> **Validation status**: structural and end-to-end validation has been completed on one real device (AirSense 10 series) — every EDF file reads, per-night assembly reports no unknown labels, and the full import-and-query chain passes; **per-night values have not been cross-checked against the device screen or myAir yet**; therapy settings were cross-checked against the project owner's own records for one therapy day and matched. For the first import of a different card, still start with `--dry-run`.
 
 ### 3. Connect an MCP client
 
@@ -98,7 +98,7 @@ Server name `somnipap`, stdio transport. Seven query tools:
 
 All numeric fields carry unit metadata (pressure cmH2O, leak/ventilation L/min, AHI 1/h). Errors return a uniform structure `{"error":{"code","message","hint"}}` where `hint` states the next action (e.g. the valid event types).
 
-> **Therapy settings**: pressure limits and EPR level come from `STR.edf`; the code meanings of therapy mode and EPR type are pending confirmation on the device screen, and these two fields stay empty until then.
+> **Therapy settings**: mode, pressure limits, EPR type and EPR level come from `STR.edf`. Only the codes seen on the tested card are mapped for mode (全自动正压通气, auto-CPAP) and EPR type (全部时间, full-time); the two fields are empty for any other code.
 
 Resources and prompt:
 

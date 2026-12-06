@@ -80,6 +80,7 @@
   - STR 统计与 PLD 信号的对应:`TgtIPAP.*` 对应 PLD 的 `Press.2s`,`MaskPress.*` 对应 `MaskPress.2s`,`TgtEPAP.50` 对应 `EprPress.2s`。
   - 指标关系:`Duration` 等于当日各段戴面罩时长之和;`AI` 等于 `OAI + CAI + UAI`,`AHI` 等于 `AI + HI`;`Apnea` 标注的条数与 `UAI × 使用小时数`取整吻合,即未分类呼吸暂停。
   - 原生单位(适配层负责换算):漏气 L/s,潮气量 L,流量受限 0 到 1,压力 cmH2O,通气 L/min,呼吸率次/分。
+  - 治疗模式与 EPR 类型是设备代码(`Mode`、`S.EPR.EPRType`):实测卡上有使用的治疗日两个代码都是 1,项目方用自有数据确认代码 1 分别是全自动正压通气、全部时间;其余代码未确认,适配层查不到时按空处理。
 
 ## 3.1 实现层要点(自研读取层,2026-12 按自有卡实测)
 
@@ -120,10 +121,12 @@
 3. 社区卡片目录资料(cpapdata.com/learn/resmed-sd-card-files)。
 4. 2026-11-30 项目立项调研(内部)。
 5. 2026-12 自有卡头部普查(一台 AirSense 10 系列设备,约 347 个治疗日、5393 个数据文件;只记录格式与标签,不含任何个人数据)。
+6. 2026-12 项目方用自有数据确认的治疗设置对照(一台设备、一个治疗日;只记录代码与设置项的对应,不含任何个人数据)。
 
 ## 6. 待实测确认项
 
-- [ ] `Mode` 与 `S.EPR.EPRType` 两个代码的含义(实测卡上都是 1,待设备屏幕确认)
+- [ ] `Mode` 与 `S.EPR.EPRType` 在代码 1 以外的取值含义
+- [ ] 治疗设置其余信号的对应关系(都只有一个数据点,待第二个数据点确认):数值与项目方提供的同日设备设置吻合的有 `S.Temp`(温度)、`S.HumLevel`(湿度档位)、`S.AS.StartPress`(清单里的"压力上升");`S.HumEnable`、`S.TempEnable`、`S.SmartStart`、`S.ABFilter`、`S.Mask`、`S.ClimateControl` 的取值与同日的开关状态不矛盾,代码含义未确认;Essentials 与 Response 两项没有找到对应信号
 - [ ] `.Max` 统计的算法
 - [ ] `.crc` 文件与 `Crc16` 信号的算法与覆盖范围
 - [ ] PLD 的 `Press`、`MaskPress`、`EprPress` 与设备屏幕上"治疗压力"的对应关系
