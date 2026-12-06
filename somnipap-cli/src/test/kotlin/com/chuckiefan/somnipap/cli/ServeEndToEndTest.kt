@@ -78,8 +78,8 @@ class ServeEndToEndTest {
         val sessions = call("list_sessions", "{}")
         assertThat(sessions["count"]).isEqualTo(2)
 
-        val summary = call("get_session_summary", """{"date":"2026-11-30"}""")
-        assertThat((summary["summary"] as Map<*, *>)["ahi"]).isEqualTo(4.5)
+        val summary = call("get_session_summary", """{"date":"${S10SyntheticCard.sessionDateOf(0)}"}""")
+        assertThat((summary["summary"] as Map<*, *>)["ahi"]).isEqualTo(S10SyntheticCard.ahi(0))
     }
 
     @Test

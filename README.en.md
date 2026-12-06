@@ -10,7 +10,7 @@ A local-first CPAP data hub for ResMed AirSense 10 / AirCurve 10: it parses the 
 2. [Quick start](#quick-start)
 3. [MCP tools and resources](#mcp-tools-and-resources)
 4. [CLI reference](#cli-reference)
-5. [Data retention and expiry reminders](#data-retention-and-expiry-reminders)
+5. [Data retention](#data-retention)
 6. [Privacy: data stays on your machine](#privacy-data-stays-on-your-machine)
 7. [Modules](#modules)
 8. [Development](#development)
@@ -19,11 +19,11 @@ A local-first CPAP data hub for ResMed AirSense 10 / AirCurve 10: it parses the 
 
 ## Why this exists
 
-- myAir only shows night-level summaries; **2-second** trends, **25 Hz** waveforms and per-event details live only on the SD card — and the device wipes them: BRP waveforms after **7 days**, PLD trends after **30 days**.
-- The raw files are EDF plus device-specific conventions (signal labels localized per device language, therapy days split at noon), unusable directly.
+- myAir only shows night-level summaries; **2-second** trends, **25 Hz** waveforms and per-event details live only on the SD card. Published sources say card data is wiped on a rolling basis (PLD trends after **30 days**, BRP waveforms after **7 days**), but no such rolling purge was observed on the one device tested; the reason is unknown.
+- The raw files are EDF plus device-specific conventions (statistical semantics, therapy days split at noon), unusable directly.
 - Machine data can't reach LLMs: you can't just ask "what was my AHI last night, and when did leaks peak?"
 
-SomniPAP rescues all of it into a local database: import once, query forever, with `doctor` reminding you to read the card before data expires.
+SomniPAP rescues all of it into a local database: import once, query forever — and make a habit of re-reading the card regularly.
 
 ## Quick start
 
@@ -41,7 +41,7 @@ java -jar somnipap-0.1.0-all.jar import --card /Volumes/RESMED
 
 > The default database and archive directory live under `~/.somnipap/`; override with `--db`/`--archive` or a config file (below). `import` is incremental by default: repeat runs only add new data, already-imported nights are never duplicated.
 
-The command prints a per-night report (date, usage hours, AHI, event counts). Options:
+The command prints a summary (how many nights were imported, refreshed and skipped) and a per-night report (date, trend sample rows, event count, file count); usage hours and AHI are shown by `--dry-run`. Options:
 
 | Option | Effect |
 |---|---|
@@ -49,7 +49,7 @@ The command prints a per-night report (date, usage hours, AHI, event counts). Op
 | `--full` | Ignore incremental state and re-parse every file (still idempotent) |
 | `--db` / `--archive` | Override database and archive paths |
 
-> **Validation status**: the parsers are written from published format facts of the S10 card, and every test uses synthetic SD card files generated in code. **Nothing has been cross-checked against a real SD card, the device screen or myAir yet.** On the first import of a real card, start with `--dry-run` and compare the report with what the device shows.
+> **Validation status**: structural and end-to-end validation has been completed on one real device (AirSense 10 series) — every EDF file reads, per-night assembly reports no unknown labels, and the full import-and-query chain passes. Values were cross-checked against an independent tool's export of the same card (13 therapy days): every respiratory event matches, all 2-second samples of pressure, EPAP and flow limitation match, and the daily percentiles match; therapy settings match the device's own settings. The other channels (leak and the rest) were only checked for internal consistency, and **device-screen or myAir readings have not been compared directly**. For the first import of a different card, still start with `--dry-run`.
 
 ### 3. Connect an MCP client
 
@@ -98,7 +98,7 @@ Server name `somnipap`, stdio transport. Seven query tools:
 
 All numeric fields carry unit metadata (pressure cmH2O, leak/ventilation L/min, AHI 1/h). Errors return a uniform structure `{"error":{"code","message","hint"}}` where `hint` states the next action (e.g. the valid event types).
 
-> **Therapy settings are empty for now**: the layout of the therapy settings (mode, pressure limits, EPR) inside `STR.edf` has to be confirmed against a real sample first. Until then `get_therapy_settings` reports "no therapy settings data", and the settings part of `get_session_summary` and `somnipap query night` is empty.
+> **Therapy settings**: mode, pressure limits, EPR type and EPR level come from `STR.edf`. Only the codes seen on the tested card are mapped for mode (全自动正压通气, auto-CPAP) and EPR type (全部时间, full-time); the two fields are empty for any other code.
 
 Resources and prompt:
 
@@ -133,20 +133,15 @@ transport = "stdio"
 | `somnipap query trend <date> [--interval 5m] [--channels LEAK,...]` | Aggregate trend check |
 | `somnipap query events <date> [--type ...] [--limit ...]` | Event list check |
 | `somnipap info` | Device info and data coverage |
-| `somnipap doctor [--card <path>]` | Database overview, integrity check, unknown-label report, expiry reminders |
+| `somnipap doctor [--card <path>]` | Database overview, integrity check, unknown-label report, per-type date ranges on the card |
 
 Every command accepts `-h/--help`; the root accepts `-V/--version`.
 
-## Data retention and expiry reminders
+## Data retention
 
-ResMed devices roll SD card data: old files are overwritten as new ones arrive.
+Published sources say ResMed devices roll SD card data: PLD trends kept **30 days**, BRP waveforms **7 days**, old files overwritten as new ones arrive. Field testing on one AirSense 10 series device in 2026-12 observed **no rolling purge** — the PLD, BRP and SAD files cover every therapy night with data on the card, contradicting the published numbers; the reason is unknown.
 
-| Data | Kept on card | Notes |
-|---|---|---|
-| PLD trends | **30 days** | 2-second detailed trend files |
-| BRP waveforms | **7 days** | Per-breath parameters and 25 Hz waveforms |
-
-`doctor` reads the card's newest data date and warns when expiry is within 2 days and states when the retention window has already passed. Nights that already rolled off the card stay in your local database forever if imported at least once (imports merge per file and never wipe history on rescan).
+`doctor --card` reports the earliest and latest dates of each data type on the card instead of estimating expiry. Nights already imported stay in your local database forever (imports merge per file and never wipe history on rescan).
 
 > BRP waveforms are currently archived but not yet parsed into per-breath parameters (roadmap: next cycle).
 

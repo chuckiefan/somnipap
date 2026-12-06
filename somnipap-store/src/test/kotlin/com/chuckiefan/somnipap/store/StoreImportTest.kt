@@ -14,6 +14,7 @@ import com.chuckiefan.somnipap.core.trend.TrendSeries
 import com.chuckiefan.somnipap.store.api.sdk.SomniPapStore
 import com.chuckiefan.somnipap.store.biz.bo.ImportAction
 import com.chuckiefan.somnipap.store.biz.exceptions.StoreException
+import com.chuckiefan.somnipap.store.biz.param.ImportParam
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -45,9 +46,9 @@ class StoreImportTest {
     @Test
     fun `首次导入落全量数据与分钟聚合`() {
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 2)
-        val store = SomniPapStore(dbPath, archiveDir)
+        val store = SomniPapStore(dbPath)
 
-        val report = store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 2))
+        val report = store.import(importReq(StoreCardFixtures.inventoryOf(nights = 2)))
 
         assertThat(report.sessions).hasSize(2)
         assertThat(report.sessions.map { it.action }).containsOnly(ImportAction.IMPORTED)
@@ -63,10 +64,10 @@ class StoreImportTest {
     @Test
     fun `重复导入跳过且零重复`() {
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 2)
-        val store = SomniPapStore(dbPath, archiveDir)
-        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 2))
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(StoreCardFixtures.inventoryOf(nights = 2)))
 
-        val report = store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 2))
+        val report = store.import(importReq(StoreCardFixtures.inventoryOf(nights = 2)))
 
         assertThat(report.sessions.map { it.action }).containsOnly(ImportAction.SKIPPED)
         assertThat(scalarLong("SELECT COUNT(*) FROM session")).isEqualTo(2L)
@@ -79,14 +80,14 @@ class StoreImportTest {
     @Test
     fun `新增文件时仅该夜刷新其余夜跳过`() {
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 2)
-        val store = SomniPapStore(dbPath, archiveDir)
-        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 2))
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(StoreCardFixtures.inventoryOf(nights = 2)))
         StoreCardFixtures.writeMorningPld(cardRoot)
 
-        val report = store.import(
-            cardRoot,
-            StoreCardFixtures.inventoryOf(nights = 2, StoreCardFixtures.InventoryOptions(withMorningPld = true)),
-        )
+        val report =
+            store.import(
+                importReq(StoreCardFixtures.inventoryOf(nights = 2, StoreCardFixtures.InventoryOptions(withMorningPld = true))),
+            )
 
         assertThat(report.sessions[0].action).isEqualTo(ImportAction.UPDATED)
         assertThat(report.sessions[1].action).isEqualTo(ImportAction.SKIPPED)
@@ -96,13 +97,13 @@ class StoreImportTest {
     @Test
     fun `卡上滚出的旧文件数据留存`() {
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 2)
-        val store = SomniPapStore(dbPath, archiveDir)
-        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 2))
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(StoreCardFixtures.inventoryOf(nights = 2)))
 
-        val report = store.import(
-            cardRoot,
-            StoreCardFixtures.inventoryOf(nights = 2, StoreCardFixtures.InventoryOptions(withoutFirstNightPld = true)),
-        )
+        val report =
+            store.import(
+                importReq(StoreCardFixtures.inventoryOf(nights = 2, StoreCardFixtures.InventoryOptions(withoutFirstNightPld = true))),
+            )
 
         assertThat(report.sessions[0].action).isEqualTo(ImportAction.UPDATED)
         assertThat(report.sessions[0].sampleRows).isEqualTo(6L)
@@ -112,10 +113,10 @@ class StoreImportTest {
     @Test
     fun `force 重扫全部夜且结果幂等`() {
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 2)
-        val store = SomniPapStore(dbPath, archiveDir)
-        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 2))
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(StoreCardFixtures.inventoryOf(nights = 2)))
 
-        val report = store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 2), force = true)
+        val report = store.import(importReq(StoreCardFixtures.inventoryOf(nights = 2), force = true))
 
         assertThat(report.sessions.map { it.action }).containsOnly(ImportAction.UPDATED)
         assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isEqualTo(12L)
@@ -126,8 +127,8 @@ class StoreImportTest {
     @Test
     fun `归档布局按序列号与治疗日展开`() {
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
-        val store = SomniPapStore(dbPath, archiveDir)
-        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1))
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(StoreCardFixtures.inventoryOf(nights = 1)))
 
         val serialDir = archiveDir.resolve(StoreCardFixtures.SERIAL)
         assertThat(serialDir.resolve("STR.edf")).exists()
@@ -146,12 +147,12 @@ class StoreImportTest {
         writeCardFile(StoreCardFixtures.pldPath(night), "PLD")
         writeCardFile(evePath(night, 21, 30), "EVE-1")
         writeCardFile(evePath(night, 23, 0), "EVE-2")
-        val store = SomniPapStore(dbPath, archiveDir)
-        store.import(cardRoot, twoEveInventory(night, eve2Events = 1))
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(twoEveInventory(night, eve2Events = 1)))
 
         /* 第二轮只改 EVE-2(多一条事件),EVE-1 内容未变被保留 */
         writeCardFile(evePath(night, 23, 0), "EVE-2-changed")
-        store.import(cardRoot, twoEveInventory(night, eve2Events = 2))
+        store.import(importReq(twoEveInventory(night, eve2Events = 2)))
 
         /* 留存窗口(21:30 锚点)的事件不得被错挂到重写的 EVE-2 上再次插入 */
         assertThat(scalarLong("SELECT COUNT(*) FROM respiratory_event")).isEqualTo(3L)
@@ -163,8 +164,8 @@ class StoreImportTest {
     @Test
     fun `夜起点前移后全夜按新基准重写`() {
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
-        val store = SomniPapStore(dbPath, archiveDir)
-        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1))
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(StoreCardFixtures.inventoryOf(nights = 1)))
 
         /* 补入更早开始的 PLD(21:00),夜起点从 21:30 前移到 21:00 */
         val night = StoreCardFixtures.firstNight()
@@ -175,8 +176,7 @@ class StoreImportTest {
         val base = inventory.sessions[0]
         val early = ParsedFile(earlyPath, FileKind.PLD, night.atTime(21, 0, 0), 6, false)
         store.import(
-            cardRoot,
-            inventory.copy(sessions = listOf(base.copy(files = base.files + early, trends = base.trends + earlyTrends(night)))),
+            importReq(inventory.copy(sessions = listOf(base.copy(files = base.files + early, trends = base.trends + earlyTrends(night))))),
         )
 
         assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isEqualTo(12L)
@@ -192,13 +192,13 @@ class StoreImportTest {
     fun `数据文件全部滚出后夜起点保持且事件仍可查`() {
         val night = StoreCardFixtures.firstNight()
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
-        val store = SomniPapStore(dbPath, archiveDir)
-        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1))
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(StoreCardFixtures.inventoryOf(nights = 1)))
 
-        /* 一个月后:该夜的 PLD/EVE 已被设备清除,STR 仍有这一日的记录 */
+        /* 一个月后:该夜的 PLD/EVE 已被设备清除(事件随标注文件一并消失),STR 仍有这一日的记录 */
         val inventory = StoreCardFixtures.inventoryOf(nights = 1)
         val strOnly = inventory.sessions[0].let { it.copy(files = emptyList(), trends = emptyList(), events = emptyList()) }
-        store.import(cardRoot, inventory.copy(sessions = listOf(strOnly)))
+        store.import(importReq(inventory.copy(sessions = listOf(strOnly))))
 
         val detail = requireNotNull(store.query().sessionDetail(night))
         assertThat(detail.startAt).isEqualTo(night.atTime(21, 30, 5))
@@ -212,16 +212,17 @@ class StoreImportTest {
         val night = StoreCardFixtures.firstNight()
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
         StoreCardFixtures.writeMorningPld(cardRoot)
-        val store = SomniPapStore(dbPath, archiveDir)
-        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1, StoreCardFixtures.InventoryOptions(withMorningPld = true)))
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(StoreCardFixtures.inventoryOf(nights = 1, StoreCardFixtures.InventoryOptions(withMorningPld = true))))
 
         /* 次日早间的文件还在卡上,前一晚的文件已滚出:它入库的样本行继续留存 */
         val report =
             store.import(
-                cardRoot,
-                StoreCardFixtures.inventoryOf(
-                    nights = 1,
-                    StoreCardFixtures.InventoryOptions(withoutFirstNightPld = true, withMorningPld = true),
+                importReq(
+                    StoreCardFixtures.inventoryOf(
+                        nights = 1,
+                        StoreCardFixtures.InventoryOptions(withoutFirstNightPld = true, withMorningPld = true),
+                    ),
                 ),
             )
 
@@ -242,11 +243,11 @@ class StoreImportTest {
         val earlier = PldSpec(dataPath(night, "PLD", LocalTime.of(21, 29, 58)), night.atTime(21, 29, 58))
         val eve = eveFile(night)
         listOf(base.path, later.path, earlier.path, eve.path).forEach { writeCardFile(it, it) }
-        val store = SomniPapStore(dbPath, archiveDir)
-        store.import(cardRoot, nightInventory(night, listOf(base, later)))
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(nightInventory(night, listOf(base, later))))
 
         /* 从旧卡快照补入早 2 秒开始的文件;22:00 的文件与标注文件此时已不在卡上 */
-        store.import(cardRoot, nightInventory(night, listOf(earlier, base), withEve = false))
+        store.import(importReq(nightInventory(night, listOf(earlier, base), withEve = false)))
 
         assertThat(requireNotNull(store.query().sessionDetail(night)).startAt).isEqualTo(night.atTime(21, 29, 58))
         assertThat(minOffsetOf(later.path)).isEqualTo(1802L)
@@ -263,11 +264,11 @@ class StoreImportTest {
         writeCardFile(dataPath(night, "EVE", EVE_START), "EVE")
         val inventory = nightInventory(night, emptyList())
         val session = inventory.sessions[0]
-        val twin = RespiratoryEvent(RespiratoryEventType.HYPOPNEA, night.atTime(22, 30, 0), 5.0)
-        val store = SomniPapStore(dbPath, archiveDir)
+        val twin = RespiratoryEvent(RespiratoryEventType.HYPOPNEA, night.atTime(22, 30, 0), 5.0, dataPath(night, "EVE", EVE_START))
+        val store = SomniPapStore(dbPath)
 
         /* 清单里出现同秒同类的两条事件(重复标注或亚秒截断都可能造成):照常入库,不让整卡导入失败 */
-        store.import(cardRoot, inventory.copy(sessions = listOf(session.copy(events = session.events + twin))))
+        store.import(importReq(inventory.copy(sessions = listOf(session.copy(events = session.events + twin)))))
 
         assertThat(scalarLong("SELECT COUNT(*) FROM respiratory_event")).isEqualTo(3L)
     }
@@ -275,15 +276,15 @@ class StoreImportTest {
     @Test
     fun `文件换夜归属时登记行搬移且原夜聚合重建`() {
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
-        val store = SomniPapStore(dbPath, archiveDir)
-        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1))
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(StoreCardFixtures.inventoryOf(nights = 1)))
 
         /* 同一文件路径改归次日夜(正午切分边界变化的模拟) */
         val inventory = StoreCardFixtures.inventoryOf(nights = 1)
         val base = inventory.sessions[0]
         val moved =
             base.copy(session = TherapySession(StoreCardFixtures.firstNight().plusDays(1)), unknownLabels = emptyList())
-        store.import(cardRoot, inventory.copy(sessions = listOf(moved)))
+        store.import(importReq(inventory.copy(sessions = listOf(moved))))
 
         assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample WHERE session_id = (SELECT id FROM session ORDER BY id LIMIT 1)"))
             .isEqualTo(0L)
@@ -299,33 +300,33 @@ class StoreImportTest {
 
     @Test
     fun `序列号与越界路径拒绝导入`() {
-        val store = SomniPapStore(dbPath, archiveDir)
+        val store = SomniPapStore(dbPath)
 
         /* 序列号会进入归档目录名,白名单外的拒绝 */
         assertThatThrownBy {
-            store.import(cardRoot, CardInventory(DeviceInfo("../evil", "ResMed"), emptyList(), emptyList()))
+            store.import(importReq(CardInventory(DeviceInfo("../evil", "ResMed"), emptyList(), emptyList())))
         }.isInstanceOf(StoreException::class.java)
 
         /* 相对路径不得越出卡根目录 */
         assertThatThrownBy {
-            store.import(cardRoot, singleFileInventory("../outside.edf"))
+            store.import(importReq(singleFileInventory("../outside.edf")))
         }.isInstanceOf(StoreException::class.java)
 
         /* 绝对路径拒绝 */
         assertThatThrownBy {
-            store.import(cardRoot, singleFileInventory("/etc/passwd"))
+            store.import(importReq(singleFileInventory("/etc/passwd")))
         }.isInstanceOf(StoreException::class.java)
     }
 
     @Test
     fun `空路径与等价路径的清单拒绝导入`() {
-        val store = SomniPapStore(dbPath, archiveDir)
+        val store = SomniPapStore(dbPath)
 
         /* 空白路径与化简后为空的路径都拒绝(否则会落到卡根目录上) */
-        assertThatThrownBy { store.import(cardRoot, singleFileInventory(" ")) }
+        assertThatThrownBy { store.import(importReq(singleFileInventory(" "))) }
             .isInstanceOf(StoreException::class.java)
             .hasMessageContaining("为空")
-        assertThatThrownBy { store.import(cardRoot, singleFileInventory("x/..")) }
+        assertThatThrownBy { store.import(importReq(singleFileInventory("x/.."))) }
             .isInstanceOf(StoreException::class.java)
             .hasMessageContaining("为空")
 
@@ -333,7 +334,9 @@ class StoreImportTest {
         val base = singleFileInventory("DATALOG/a.edf")
         val session = base.sessions[0]
         val twin = session.files[0].copy(path = "DATALOG/./a.edf")
-        assertThatThrownBy { store.import(cardRoot, base.copy(sessions = listOf(session.copy(files = session.files + twin)))) }
+        assertThatThrownBy {
+            store.import(importReq(base.copy(sessions = listOf(session.copy(files = session.files + twin)))))
+        }
             .isInstanceOf(StoreException::class.java)
             .hasMessageContaining("出现多次")
     }
@@ -341,7 +344,7 @@ class StoreImportTest {
     @Test
     fun `夜文件与卡级 STR 登记同路径时拒绝导入且不落库`() {
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
-        val store = SomniPapStore(dbPath, archiveDir)
+        val store = SomniPapStore(dbPath)
         val session = StoreCardFixtures.inventoryOf(nights = 1).sessions[0]
 
         /* 清单自相矛盾:一枚趋势文件登记在卡级 STR 的路径上 */
@@ -356,7 +359,7 @@ class StoreImportTest {
             ),
             emptyList(),
         )
-        assertThatThrownBy { store.import(cardRoot, contradictory) }
+        assertThatThrownBy { store.import(importReq(contradictory)) }
             .isInstanceOf(StoreException::class.java)
             .hasMessageContaining("卡级 STR")
 
@@ -366,15 +369,136 @@ class StoreImportTest {
     }
 
     @Test
+    fun `BRP 的治疗压力序列不混入 PLD 的样本行`() {
+        val night = StoreCardFixtures.firstNight()
+        writeCardFile("STR.edf", "STR")
+        val start = night.atTime(21, 30, 0)
+        val pldFile = dataPath(night, "PLD", LocalTime.of(21, 30, 0))
+        val brpFile = dataPath(night, "BRP", LocalTime.of(21, 30, 0))
+        writeCardFile(pldFile, "PLD")
+        writeCardFile(brpFile, "BRP")
+        val session =
+            SessionInventory(
+                session = TherapySession(night),
+                files = listOf(ParsedFile(pldFile, FileKind.PLD, start, 3, false), ParsedFile(brpFile, FileKind.BRP, start, 10, false)),
+                summary = null,
+                settings = null,
+                trends = sameStartTrends(start, pldFile, brpFile),
+                events = emptyList(),
+                unknownLabels = emptyList(),
+            )
+        val inventory = CardInventory(DeviceInfo(StoreCardFixtures.SERIAL, "ResMed"), listOf(session), emptyList())
+        SomniPapStore(dbPath).import(importReq(inventory))
+
+        /* 治疗压力属于同起始时刻(真实卡如此)的 BRP:只随其文件登记,不落进 PLD 的样本行 */
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isEqualTo(3L)
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample WHERE pressure_cmh2o IS NOT NULL")).isZero()
+    }
+
+    /* 同起始时刻的 PLD 漏气序列与 BRP 治疗压力序列(等时刻关联会把后者混进 PLD 的样本行) */
+    private fun sameStartTrends(start: LocalDateTime, pldFile: String, brpFile: String): List<TrendSeries> {
+        val leak = TrendSeries(TrendChannel.LEAK, start, 2.0, 3, pldFile)
+        val therapy = TrendSeries(TrendChannel.THERAPY_PRESSURE, start, 0.04, 10, brpFile)
+        StoreCardFixtures.registerSamples(leak, listOf(10.0, 11.0, 12.0))
+        StoreCardFixtures.registerSamples(therapy, (0 until 10).map { 8.0 + it / 100.0 })
+        return listOf(leak, therapy)
+    }
+
+    /* 缺失样本的加载返回:第 2 个样本缺失(null),其后的样本保持自己的序号;其余序列读出空 */
+    private fun samplesOverride(series: TrendSeries, pldFile: String): List<Double?> =
+        if (series.sourcePath == pldFile) listOf(10.0, null, 12.0) else emptyList()
+
+    @Test
+    fun `缺失样本不落库且不影响其后样本的偏移`() {
+        val night = StoreCardFixtures.firstNight()
+        writeCardFile("STR.edf", "STR")
+        val start = night.atTime(21, 30, 0)
+        val pldFile = dataPath(night, "PLD", LocalTime.of(21, 30, 0))
+        writeCardFile(pldFile, "PLD")
+        val session =
+            SessionInventory(
+                session = TherapySession(night),
+                files = listOf(ParsedFile(pldFile, FileKind.PLD, start, 3, false)),
+                summary = null,
+                settings = null,
+                trends = listOf(TrendSeries(TrendChannel.LEAK, start, 2.0, 3, pldFile)),
+                events = emptyList(),
+                unknownLabels = emptyList(),
+            )
+        val inventory = CardInventory(DeviceInfo(StoreCardFixtures.SERIAL, "ResMed"), listOf(session), emptyList())
+        /* 加载函数按清单描述现读:第 2 个样本缺失(null),其后的样本保持自己的序号 */
+        val loader: (TrendSeries) -> List<Double?> = { series -> samplesOverride(series, pldFile) }
+        SomniPapStore(dbPath).import(importReq(inventory, loader = loader))
+
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isEqualTo(2L)
+        assertThat(scalarLong("SELECT MIN(offset_s) FROM trend_sample")).isEqualTo(0L)
+        assertThat(scalarLong("SELECT MAX(offset_s) FROM trend_sample")).isEqualTo(4L)
+        assertThat(scalarDouble("SELECT leak_l_min FROM trend_sample WHERE offset_s = 0")).isEqualTo(10.0)
+        assertThat(scalarDouble("SELECT leak_l_min FROM trend_sample WHERE offset_s = 4")).isEqualTo(12.0)
+    }
+
+    @Test
+    fun `来源文件不在该夜文件清单里时拒绝导入`() {
+        StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
+        val inventory = StoreCardFixtures.inventoryOf(nights = 1)
+        val base = inventory.sessions[0]
+        /* 清单外的一条序列:来源路径不在该夜的文件清单里(适配层错位时的形态) */
+        val stranger = TrendSeries(TrendChannel.LEAK, base.trends[0].startedAt, 2.0, 3, "DATALOG/ghost.edf")
+        val session = base.copy(trends = listOf(stranger) + base.trends)
+        val store = SomniPapStore(dbPath)
+
+        assertThatThrownBy {
+            store.import(importReq(inventory.copy(sessions = listOf(session))))
+        }
+            .isInstanceOf(StoreException::class.java)
+            .hasMessageStartingWith("趋势或事件的来源文件不在该夜的文件清单里")
+
+        /* 事务回滚:该夜没有留下任何行 */
+        assertThat(scalarLong("SELECT COUNT(*) FROM session")).isZero()
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isZero()
+    }
+
+    @Test
+    fun `空白来源路径的趋势序列按清单外来源拒绝导入`() {
+        StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
+        val inventory = StoreCardFixtures.inventoryOf(nights = 1)
+        val base = inventory.sessions[0]
+        /* 来源路径空白的序列:默认值不再存在,空白只能是适配层显式传入,按清单外来源拒绝 */
+        val session = base.copy(trends = base.trends.map { it.copy(sourcePath = "") })
+        val store = SomniPapStore(dbPath)
+
+        assertThatThrownBy {
+            store.import(importReq(inventory.copy(sessions = listOf(session))))
+        }
+            .isInstanceOf(StoreException::class.java)
+            .hasMessageStartingWith("趋势或事件的来源文件不在该夜的文件清单里: ")
+
+        /* 事务回滚:该夜没有留下任何行 */
+        assertThat(scalarLong("SELECT COUNT(*) FROM session")).isZero()
+        assertThat(scalarLong("SELECT COUNT(*) FROM trend_sample")).isZero()
+    }
+
+    @Test
+    fun `标注文件只登记不落样本`() {
+        StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(StoreCardFixtures.inventoryOf(nights = 1)))
+
+        /* EVE 与 PLD 同起始时刻(真实卡如此),登记行的通道与采样率仍只来自本文件的序列 */
+        assertThat(scalarLong("SELECT COUNT(*) FROM source_file WHERE kind = 'EVE' AND channels IS NULL AND sample_rate_hz IS NULL"))
+            .isEqualTo(1L)
+    }
+
+    @Test
     fun `卡内符号链接指向卡外时拒绝导入`() {
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
         val outside = Files.writeString(tempDir.resolve("outside.txt"), "outside")
         val linked = cardRoot.resolve(StoreCardFixtures.pldPath(StoreCardFixtures.firstNight()))
         Files.delete(linked)
         Files.createSymbolicLink(linked, outside)
-        val store = SomniPapStore(dbPath, archiveDir)
+        val store = SomniPapStore(dbPath)
 
-        assertThatThrownBy { store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1)) }
+        assertThatThrownBy { store.import(importReq(StoreCardFixtures.inventoryOf(nights = 1))) }
             .isInstanceOf(StoreException::class.java)
             .hasMessageContaining("越界")
 
@@ -390,8 +514,8 @@ class StoreImportTest {
     @Test
     fun `负数条数钳制为零不放大也不崩溃`() {
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
-        val store = SomniPapStore(dbPath, archiveDir)
-        store.import(cardRoot, StoreCardFixtures.inventoryOf(nights = 1))
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(StoreCardFixtures.inventoryOf(nights = 1)))
         val query = store.query()
 
         assertThat(query.listSessions(null, null, -1)).isEmpty()
@@ -401,15 +525,22 @@ class StoreImportTest {
         assertThat(page.truncated).isTrue()
     }
 
+    /* 全卡导入请求:卡根、归档目录与夹具样本加载函数统一在此给出 */
+    private fun importReq(
+        inventory: CardInventory,
+        force: Boolean = false,
+        loader: (TrendSeries) -> List<Double?> = StoreCardFixtures::sampleLoader,
+    ): ImportParam = ImportParam(cardRoot, inventory, archiveDir, force, loader)
+
     /* 两个 EVE 标注文件的单夜清单:第一段一条事件,第二段按 eve2Events 条 */
     private fun twoEveInventory(night: LocalDate, eve2Events: Int): CardInventory {
         val start = night.atTime(21, 30, 5)
         val secondStart = night.atTime(23, 0, 5)
         val events =
             ArrayList<RespiratoryEvent>()
-        events += RespiratoryEvent(RespiratoryEventType.OBSTRUCTIVE_APNEA, night.atTime(22, 30, 5), 15.0)
+        events += RespiratoryEvent(RespiratoryEventType.OBSTRUCTIVE_APNEA, night.atTime(22, 30, 5), 15.0, evePath(night, 21, 30))
         repeat(eve2Events) { index ->
-            events += RespiratoryEvent(RespiratoryEventType.HYPOPNEA, secondStart.plusMinutes(30L + index), 10.0)
+            events += RespiratoryEvent(RespiratoryEventType.HYPOPNEA, secondStart.plusMinutes(30L + index), 10.0, evePath(night, 23, 0))
         }
         val files =
             listOf(
@@ -417,17 +548,25 @@ class StoreImportTest {
                 ParsedFile(evePath(night, 21, 30), FileKind.EVE, start, 1, true),
                 ParsedFile(evePath(night, 23, 0), FileKind.EVE, secondStart, eve2Events, true),
             )
+        val pldPath = StoreCardFixtures.pldPath(night)
         val session =
             SessionInventory(
                 session = TherapySession(night),
                 files = files,
                 summary = null,
                 settings = null,
-                trends = listOf(TrendSeries(TrendChannel.LEAK, start, 2.0, (0 until 6).map { 10.0 + it })),
+                trends = listOf(registeredLeak(start, pldPath)),
                 events = events,
                 unknownLabels = emptyList(),
             )
         return CardInventory(DeviceInfo(StoreCardFixtures.SERIAL, "ResMed"), listOf(session), emptyList())
+    }
+
+    /* 21:30:05 起始的漏气序列,样本值与夹具清单的登记一致 */
+    private fun registeredLeak(start: LocalDateTime, pldPath: String): TrendSeries {
+        val leak = TrendSeries(TrendChannel.LEAK, start, 2.0, 6, pldPath)
+        StoreCardFixtures.registerSamples(leak, (0 until 6).map { 10.0 + it })
+        return leak
     }
 
     /* 单文件单夜清单(路径消毒负例用,文件内容不会被读取) */
@@ -487,26 +626,25 @@ class StoreImportTest {
         return ParsedFile(dataPath(night, "EVE", EVE_START), FileKind.EVE, startedAt, 2, false)
     }
 
-    /* PLD 的漏气序列(样本值带文件序号,便于区分来源) */
-    private fun leakSeries(index: Int, pld: PldSpec): TrendSeries =
-        TrendSeries(TrendChannel.LEAK, pld.startedAt, 2.0, (0 until pld.samples).map { 10.0 * (index + 1) + it })
+    /* PLD 的漏气序列(样本值带文件序号,便于区分来源;来源路径为所属文件,样本值登记进夹具样本表) */
+    private fun leakSeries(index: Int, pld: PldSpec): TrendSeries {
+        val series = TrendSeries(TrendChannel.LEAK, pld.startedAt, 2.0, pld.samples.toLong(), pld.path)
+        StoreCardFixtures.registerSamples(series, (0 until pld.samples).map { 10.0 * (index + 1) + it })
+        return series
+    }
 
-    /* 夜内两条事件:22:30 阻塞型暂停、23:30 低通气 */
+    /* 夜内两条事件:22:30 阻塞型暂停、23:30 低通气(来源路径为所属标注文件) */
     private fun nightEvents(night: LocalDate): List<RespiratoryEvent> = listOf(
-        RespiratoryEvent(RespiratoryEventType.OBSTRUCTIVE_APNEA, night.atTime(22, 30, 0), 15.0),
-        RespiratoryEvent(RespiratoryEventType.HYPOPNEA, night.atTime(23, 30, 0), 10.0),
+        RespiratoryEvent(RespiratoryEventType.OBSTRUCTIVE_APNEA, night.atTime(22, 30, 0), 15.0, dataPath(night, "EVE", EVE_START)),
+        RespiratoryEvent(RespiratoryEventType.HYPOPNEA, night.atTime(23, 30, 0), 10.0, dataPath(night, "EVE", EVE_START)),
     )
 
-    /* 更早 PLD 的趋势序列 */
-    private fun earlyTrends(date: LocalDate): TrendSeries = TrendSeries(
-        TrendChannel.LEAK,
-        date.atTime(21, 0, 0),
-        2.0,
-        (0 until 6).map {
-            20.0 +
-                it
-        },
-    )
+    /* 更早 PLD 的趋势序列(来源路径为所属文件,样本值登记进夹具样本表) */
+    private fun earlyTrends(date: LocalDate): TrendSeries {
+        val series = TrendSeries(TrendChannel.LEAK, date.atTime(21, 0, 0), 2.0, 6, earlyPldPath(date))
+        StoreCardFixtures.registerSamples(series, (0 until 6).map { 20.0 + it })
+        return series
+    }
 
     /* 卡上写单文件(自动建目录) */
     private fun writeCardFile(relativePath: String, content: String) {

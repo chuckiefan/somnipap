@@ -36,3 +36,12 @@ tasks.named('shadowJar') {
         attributes 'Main-Class': 'com.chuckiefan.somnipap.cli.MainKt'
     }
 }
+
+tasks.withType(Test).configureEach {
+    // 真实卡验证入口:卡根目录经系统属性传入,缺省时 RealCardFullChainTest 自动跳过。
+    // 用法:./gradlew :somnipap-cli:test -Dsomnipap.card=<卡根目录>
+    def card = System.getProperty('somnipap.card')
+    if (card != null) {
+        systemProperty 'somnipap.card', card
+    }
+}

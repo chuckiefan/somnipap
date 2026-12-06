@@ -26,6 +26,9 @@ class QueryInfoDoctorTest {
         private val dbPath: String
             get() = tempDir.resolve("somnipap.db").toString()
 
+        /* 第一区间覆盖的 PLD 记录条数(3 分钟 ÷ 60 秒) */
+        private const val LEAK_RECORDS = 3
+
         @JvmStatic
         @BeforeAll
         fun importOnce() {
@@ -57,12 +60,12 @@ class QueryInfoDoctorTest {
 
     @Test
     fun `query night 输出汇总指标`() {
-        val (exitCode, output) = execute(QueryNightCommand(), "2026-11-30", "--db", dbPath)
+        val (exitCode, output) = execute(QueryNightCommand(), S10SyntheticCard.sessionDateOf(0).toString(), "--db", dbPath)
 
         assertThat(exitCode).isZero()
-        assertThat(output).contains("治疗夜 2026-11-30")
+        assertThat(output).contains("治疗夜 ${S10SyntheticCard.sessionDateOf(0)}")
         assertThat(output).contains("AHI")
-        assertThat(output).contains("4.5")
+        assertThat(output).contains(S10SyntheticCard.ahi(0).toString())
         assertThat(output).contains("未识别标签 0 个")
     }
 
@@ -76,17 +79,38 @@ class QueryInfoDoctorTest {
 
     @Test
     fun `query trend 输出漏气序列`() {
-        val (exitCode, output) = execute(QueryTrendCommand(), "2026-11-30", "--interval", "5", "--db", dbPath)
+        val (exitCode, output) =
+            execute(
+                QueryTrendCommand(),
+                S10SyntheticCard.sessionDateOf(0).toString(),
+                "--interval",
+                "3",
+                "--channels",
+                "leak",
+                "--db",
+                dbPath,
+            )
 
         assertThat(exitCode).isZero()
         assertThat(output).contains("LEAK")
-        /* PLD 样本 12 秒,聚合 5 分钟后只有第 0 个区间有值 */
-        assertThat(output).contains("12.5")
+        /* 3 分钟一个区间:第一段 PLD 的前 3 条记录(每条 60 秒)的漏气均值 */
+        assertThat(output).contains(firstBucketLeakMean())
     }
+
+    /* 第一区间(前 3 条 PLD 记录,各 60 秒)的漏气均值文本,与渲染的小数格式一致 */
+    private fun firstBucketLeakMean(): String =
+        "%.1f".format((S10SyntheticCard.pldLeak(0) + S10SyntheticCard.pldLeak(1) + S10SyntheticCard.pldLeak(2)) / LEAK_RECORDS)
 
     @Test
     fun `query trend 未知名通道报错`() {
-        val (exitCode, output) = execute(QueryTrendCommand(), "2026-11-30", "--channels", "nope", "--db", dbPath)
+        val (exitCode, output) = execute(
+            QueryTrendCommand(),
+            S10SyntheticCard.sessionDateOf(0).toString(),
+            "--channels",
+            "nope",
+            "--db",
+            dbPath,
+        )
 
         assertThat(exitCode).isNotZero()
         assertThat(output).contains("未知通道")
@@ -94,13 +118,14 @@ class QueryInfoDoctorTest {
 
     @Test
     fun `query events 输出事件清单`() {
-        val (exitCode, output) = execute(QueryEventsCommand(), "2026-11-30", "--db", dbPath)
+        val (exitCode, output) = execute(QueryEventsCommand(), S10SyntheticCard.sessionDateOf(0).toString(), "--db", dbPath)
 
         assertThat(exitCode).isZero()
-        assertThat(output).contains("事件 3 条")
+        assertThat(output).contains("事件 4 条")
         assertThat(output).contains("阻塞型呼吸暂停")
         assertThat(output).contains("低通气")
-        assertThat(output).contains("陈-施呼吸周期")
+        assertThat(output).contains("未分类呼吸暂停")
+        assertThat(output).contains("中枢型呼吸暂停")
     }
 
     @Test
@@ -124,11 +149,12 @@ class QueryInfoDoctorTest {
     }
 
     @Test
-    fun `doctor 附卡侧保留期检查`() {
+    fun `doctor 附卡侧日期范围报告`() {
         val card = tempDir.resolve("card")
         val (exitCode, output) = execute(DoctorCommand(), "--db", dbPath, "--card", card.toString())
 
         assertThat(exitCode).isZero()
-        assertThat(output).contains("PLD")
+        assertThat(output).contains("PLD 卡上数据")
+        assertThat(output).doesNotContain("过期").doesNotContain("保留期")
     }
 }

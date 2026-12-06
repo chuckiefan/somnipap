@@ -16,6 +16,6 @@ data class UnknownLabel(
     val kind: UnknownLabelKind,
     /** 信号标签时为信号在文件中的序号,事件文本时为 null */
     val signalIndex: Int?,
-    /** 标签原文(设备本地化语言) */
+    /** 标签原文(S10 的信号标签与事件文本都是英文,不随设备界面语言本地化) */
     val label: String,
 )

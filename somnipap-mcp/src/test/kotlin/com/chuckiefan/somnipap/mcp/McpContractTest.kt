@@ -1,5 +1,6 @@
 package com.chuckiefan.somnipap.mcp
 
+import com.chuckiefan.somnipap.core.event.RespiratoryEventType
 import com.chuckiefan.somnipap.core.query.SessionQuery
 import com.chuckiefan.somnipap.mcp.testing.StdioTestClient
 import com.chuckiefan.somnipap.mcp.testing.StubSessionQuery
@@ -54,6 +55,21 @@ class McpContractTest {
             "get_therapy_settings",
             "get_device_info",
         )
+    }
+
+    @Test
+    fun `事件类型枚举与代码里的枚举一致`() {
+        val response = request(26, "tools/list", "{}")
+        val tools = resultOf(response)["tools"] as List<*>
+        val schema =
+            tools
+                .filterIsInstance<Map<*, *>>()
+                .single { it["name"] == "list_respiratory_events" }
+                .let { it["inputSchema"] as Map<*, *> }
+        val typeProperty = (schema["properties"] as Map<*, *>)["type"] as Map<*, *>
+        val enumValues = typeProperty["enum"] as List<*>
+        assertThat(enumValues).isEqualTo(RespiratoryEventType.entries.map { it.name })
+        assertThat(enumValues).contains("UNCLASSIFIED_APNEA")
     }
 
     @Test

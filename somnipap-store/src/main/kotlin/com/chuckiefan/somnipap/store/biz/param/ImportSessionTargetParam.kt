@@ -1,6 +1,7 @@
 package com.chuckiefan.somnipap.store.biz.param
 
 import com.chuckiefan.somnipap.core.inventory.SessionInventory
+import com.chuckiefan.somnipap.core.trend.TrendSeries
 import java.nio.file.Path
 import java.sql.Connection
 import java.time.LocalDateTime
@@ -23,4 +24,6 @@ data class ImportSessionTargetParam(
     val importedAt: LocalDateTime,
     /** 强制重扫:源哈希未变也重跑合并 */
     val force: Boolean,
+    /** 按序列读取样本:列表第 i 个元素是序列的第 i 个样本,缺失样本为 null */
+    val sampleLoader: (TrendSeries) -> List<Double?>,
 )

@@ -21,9 +21,21 @@ import java.time.LocalDateTime
 /**
  * store 测试共用的合成清单与卡文件:内容随意(导入管道只做哈希与归档),
  * 数值带夜序号便于断言;路径形态与合成 SD 卡命名一致。
+ * 序列只装描述,样本值进夹具样本表,经 [sampleLoader] 按 (来源路径, 通道) 查表取回。
  */
 object StoreCardFixtures {
     const val SERIAL = "SN-001"
+
+    /* 夹具样本表:(来源路径, 通道) → 样本序列;样本值只经本表登记与取回 */
+    private val sampleTable = HashMap<Pair<String, TrendChannel>, List<Double?>>()
+
+    /** 夹具样本加载函数:按 (来源路径, 通道) 查表返回;表里没有的序列读出空 */
+    fun sampleLoader(series: TrendSeries): List<Double?> = sampleTable[series.sourcePath to series.channel] ?: emptyList()
+
+    /** 登记一份序列的样本值,供 [sampleLoader] 按序列的来源路径与通道取回(自定义清单用) */
+    fun registerSamples(series: TrendSeries, samples: List<Double?>) {
+        sampleTable[series.sourcePath to series.channel] = samples
+    }
 
     fun firstNight(): LocalDate = LocalDate.of(2026, 11, 30)
 
@@ -84,12 +96,12 @@ object StoreCardFixtures {
         val trends = ArrayList<TrendSeries>()
         if (!options.withoutPld) {
             files += ParsedFile(pldPath(date), FileKind.PLD, nightStart, 6, true)
-            trends += pldTrends(nightStart)
+            trends += pldTrends(pldPath(date), nightStart)
         }
         if (options.withMorningPld) {
             val morning = date.plusDays(1).atTime(9, 15, 0)
             files += ParsedFile(morningPldPath(date), FileKind.PLD, morning, 3, false)
-            trends += TrendSeries(TrendChannel.LEAK, morning, 2.0, listOf(50.0, 51.0, 52.0))
+            trends += registered(TrendSeries(TrendChannel.LEAK, morning, 2.0, 3, morningPldPath(date)), listOf(50.0, 51.0, 52.0))
         }
         files += ParsedFile(evePath(date), FileKind.EVE, nightStart, 2, true)
         val labels = listOfNotNull(options.unknownLabel)
@@ -99,22 +111,28 @@ object StoreCardFixtures {
             summary = summaryOf(nightIndex),
             settings = null,
             trends = trends,
-            events = eventsOf(nightStart),
+            events = eventsOf(evePath(date), nightStart),
             unknownLabels = labels,
         )
     }
 
-    /* PLD 通道序列:漏气、治疗压力、面罩压力 */
-    private fun pldTrends(nightStart: LocalDateTime): List<TrendSeries> = listOf(
-        TrendSeries(TrendChannel.LEAK, nightStart, 2.0, (0 until 6).map { 10.0 + it }),
-        TrendSeries(TrendChannel.THERAPY_PRESSURE, nightStart, 2.0, (0 until 6).map { 8.0 + it }),
-        TrendSeries(TrendChannel.MASK_PRESSURE, nightStart, 2.0, (0 until 6).map { 40.0 + it }),
+    /* PLD 通道序列:漏气、治疗压力、面罩压力(来源路径为所属文件,样本值登记进样本表) */
+    private fun pldTrends(pldPath: String, nightStart: LocalDateTime): List<TrendSeries> = listOf(
+        registered(TrendSeries(TrendChannel.LEAK, nightStart, 2.0, 6, pldPath), (0 until 6).map { 10.0 + it }),
+        registered(TrendSeries(TrendChannel.THERAPY_PRESSURE, nightStart, 2.0, 6, pldPath), (0 until 6).map { 8.0 + it }),
+        registered(TrendSeries(TrendChannel.MASK_PRESSURE, nightStart, 2.0, 6, pldPath), (0 until 6).map { 40.0 + it }),
     )
 
-    /* 事件两条:阻塞型一小时后,低通气两小时后 */
-    private fun eventsOf(nightStart: LocalDateTime): List<RespiratoryEvent> = listOf(
-        RespiratoryEvent(RespiratoryEventType.OBSTRUCTIVE_APNEA, nightStart.plusHours(1), 15.0),
-        RespiratoryEvent(RespiratoryEventType.HYPOPNEA, nightStart.plusHours(2), 10.0),
+    /* 序列的样本值登记进样本表;描述只带样本数与来源路径 */
+    private fun registered(series: TrendSeries, samples: List<Double>): TrendSeries {
+        registerSamples(series, samples)
+        return series
+    }
+
+    /* 事件两条:阻塞型一小时后,低通气两小时后(来源路径为所属标注文件) */
+    private fun eventsOf(evePath: String, nightStart: LocalDateTime): List<RespiratoryEvent> = listOf(
+        RespiratoryEvent(RespiratoryEventType.OBSTRUCTIVE_APNEA, nightStart.plusHours(1), 15.0, evePath),
+        RespiratoryEvent(RespiratoryEventType.HYPOPNEA, nightStart.plusHours(2), 10.0, evePath),
     )
 
     /* 单夜汇总:夜序号进入数值便于断言 */

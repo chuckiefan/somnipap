@@ -1,12 +1,10 @@
 package com.chuckiefan.somnipap.edf.api.sdk
 
-import com.chuckiefan.somnipap.edf.biz.exceptions.EdfReadException
 import com.chuckiefan.somnipap.edf.testing.EdfFixtureWriter
 import com.chuckiefan.somnipap.edf.testing.FixtureRecord
 import com.chuckiefan.somnipap.edf.testing.FixtureSignal
 import com.chuckiefan.somnipap.edf.testing.FixtureSpec
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.charset.Charset
@@ -14,38 +12,45 @@ import java.nio.file.Path
 import java.time.LocalDateTime
 
 /**
- * 非 ASCII 标签的底层库约束(阶段 2 实测):EDFlib 在打开时校验子头标签
- * 只含可打印 ASCII,含高位字节的标签字段整份文件被判为格式错误。
- * 若真机中文设备的标签确为非 ASCII 编码,需另行制定读取策略
- * (见 docs/resmed-s10-format.md 第 3.1 节待实测项)。
+ * 非 ASCII 头部文本的读取:头部按 UTF-8 解码,不要求可打印 ASCII。
+ * 真实 S10 卡的 STR.edf 有三个信号的单位是 UTF-8 的 °C;非 UTF-8 的字节按替换字符读出,不拒收整份文件。
  */
-class NonAsciiLabelConstraintTest {
+class NonAsciiTextTest {
     @TempDir
     lateinit var tempDir: Path
 
     @Test
-    fun `UTF-8 中文标签的文件被底层库拒收`() {
-        assertThatThrownBy { openWith("漏气", Charsets.UTF_8) }
-            .isInstanceOf(EdfReadException::class.java)
+    fun `UTF-8 中文标签可读`() {
+        openWith("漏气", Charsets.UTF_8, "L/min").use { reader ->
+            assertThat(reader.signals.single().label).isEqualTo("漏气")
+        }
     }
 
     @Test
-    fun `GBK 中文标签的文件被底层库拒收`() {
-        assertThatThrownBy { openWith("漏气", Charset.forName("GBK")) }
-            .isInstanceOf(EdfReadException::class.java)
+    fun `非 UTF-8 的标签按替换字符读出而不拒收`() {
+        openWith("漏气", Charset.forName("GBK"), "L/min").use { reader ->
+            assertThat(reader.signals.single().label).contains("\uFFFD")
+        }
     }
 
     @Test
-    fun `ASCII 标签的文件正常打开`() {
-        openWith("Leak", Charsets.US_ASCII).use { reader ->
+    fun `UTF-8 的摄氏度单位可读`() {
+        openWith("S.Temp", Charsets.UTF_8, "°C").use { reader ->
+            assertThat(reader.signals.single().physicalUnit).isEqualTo("°C")
+        }
+    }
+
+    @Test
+    fun `ASCII 标签正常读取`() {
+        openWith("Leak", Charsets.US_ASCII, "L/min").use { reader ->
             assertThat(reader.signals.single().label).isEqualTo("Leak")
         }
     }
 
-    /* 写出单信号 EDF+,标签按指定编码落盘;写出后直接打开验证 */
-    private fun openWith(label: String, charset: Charset): EdfFileReader {
+    /* 写出单信号 EDF+,标签与单位按指定编码落盘;写出后直接打开 */
+    private fun openWith(label: String, charset: Charset, unit: String): EdfFileReader {
         val file = tempDir.resolve("label_${charset.name()}.edf")
-        val signal = FixtureSignal(label = label, unit = "L/min", samplesPerRecord = 1, labelCharset = charset)
+        val signal = FixtureSignal(label = label, labelCharset = charset, unit = unit, unitCharset = charset, samplesPerRecord = 1)
         EdfFixtureWriter.write(
             FixtureSpec(
                 path = file,

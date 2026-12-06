@@ -11,7 +11,7 @@ data class UnknownLabelDomain(
     val kind: UnknownLabelKind,
     /** 信号标签的信号序号;事件文本为 -1 */
     val signalIndex: Int,
-    /** 标签原文(设备本地化语言) */
+    /** 标签原文 */
     val label: String,
     val firstSeenAt: LocalDateTime,
 )

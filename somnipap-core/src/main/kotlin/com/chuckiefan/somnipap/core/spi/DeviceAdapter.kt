@@ -2,6 +2,7 @@ package com.chuckiefan.somnipap.core.spi
 
 import com.chuckiefan.somnipap.core.device.DeviceInfo
 import com.chuckiefan.somnipap.core.inventory.CardInventory
+import com.chuckiefan.somnipap.core.trend.TrendSeries
 import java.nio.file.Path
 
 /** 设备适配器 SPI:一个品牌系列一个实现,经 [DeviceAdapterRegistry] 发现 */
@@ -15,4 +16,7 @@ interface DeviceAdapter {
 
     /** 全卡解析清单:扫描、解析并按治疗夜装配 */
     fun readCardInventory(cardRoot: Path): CardInventory
+
+    /** 按需读取一个趋势序列的样本;列表第 i 个元素是序列的第 i 个样本,缺失样本为 null;数值已换算成模型单位 */
+    fun readSamples(cardRoot: Path, series: TrendSeries): List<Double?>
 }

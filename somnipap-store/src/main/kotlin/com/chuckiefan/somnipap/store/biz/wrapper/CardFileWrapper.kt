@@ -23,6 +23,13 @@ class CardFileWrapper(cardRoot: Path) {
         throw StoreException("卡文件读取失败: $relativePath: ${e.message}", e)
     }
 
+    /** 文件字节数(登记行与归档复制用):只查询大小,不读内容 */
+    fun size(relativePath: String): Long = try {
+        Files.size(withinRoot(relativePath))
+    } catch (e: IOException) {
+        throw StoreException("卡文件读取失败: $relativePath: ${e.message}", e)
+    }
+
     /** 文件是否存在 */
     fun exists(relativePath: String): Boolean = Files.isRegularFile(withinRoot(relativePath))
 

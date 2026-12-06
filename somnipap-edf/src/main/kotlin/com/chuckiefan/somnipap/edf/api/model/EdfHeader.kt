@@ -15,7 +15,7 @@ data class EdfHeader(
     val recording: String,
     /** EDF+ 患者编号子字段 */
     val patientCode: String,
-    /** EDF+ 性别子字段:Male / Female,未标注时为空串 */
+    /** EDF+ 性别子字段,按原文返回(如 M、F 或占位 X),未标注时为空串 */
     val gender: String,
     /** EDF+ 出生日期子字段 */
     val birthDate: String,

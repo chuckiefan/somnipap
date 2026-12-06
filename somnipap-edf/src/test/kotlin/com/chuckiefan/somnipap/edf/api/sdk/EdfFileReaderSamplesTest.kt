@@ -87,4 +87,19 @@ class EdfFileReaderSamplesTest {
             assertThat(values[2]).isCloseTo(10.0, within(1e-9))
         }
     }
+
+    @Test
+    fun `数字值越出量程的样本读出 NaN`() {
+        val file = tempDir.resolve("range.edf")
+        TestFixtures.writeRangingEdf(file)
+
+        EdfFileReader.open(file).use { reader ->
+            val values = reader.samples(0).toList()
+            assertThat(values).hasSize(4)
+            assertThat(values[0]).isNaN()
+            assertThat(values[1]).isCloseTo(0.0, within(1e-9))
+            assertThat(values[2]).isCloseTo(1.0, within(1e-9))
+            assertThat(values[3]).isNaN()
+        }
+    }
 }

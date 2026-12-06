@@ -21,5 +21,6 @@ class RenderEventsAction {
         RespiratoryEventType.CENTRAL_APNEA -> "中枢型呼吸暂停"
         RespiratoryEventType.HYPOPNEA -> "低通气"
         RespiratoryEventType.CHEYNE_STOKES -> "陈-施呼吸周期"
+        RespiratoryEventType.UNCLASSIFIED_APNEA -> "未分类呼吸暂停"
     }
 }

@@ -10,17 +10,17 @@ import picocli.CommandLine.Option
 import picocli.CommandLine.Spec
 import java.nio.file.Path
 
-/** somnipap doctor:数据库完整性、未识别标签与卡上数据过期提醒 */
+/** somnipap doctor:数据库完整性、未识别标签与卡上各类型数据的日期范围 */
 @Command(
     mixinStandardHelpOptions = true,
     name = "doctor",
-    description = ["体检:数据库概况与完整性、未识别标签报告、卡上数据距过期的天数提醒"],
+    description = ["体检:数据库概况与完整性、未识别标签报告、卡上各类型数据的日期范围"],
 )
 class DoctorCommand : Runnable {
     @Spec
     lateinit var spec: CommandSpec
 
-    @Option(names = ["--card"], description = ["SD 卡根目录(给出时附卡侧保留期检查)"])
+    @Option(names = ["--card"], description = ["SD 卡根目录(给出时附卡侧数据日期范围报告)"])
     var card: Path? = null
 
     @Option(names = ["--db"], description = ["数据库文件路径(覆盖配置)"])
@@ -64,7 +64,7 @@ class DoctorCommand : Runnable {
         listOf("数据库完整性:发现 ${issues.size} 处问题(最多列出 20 处)") + issues.map { "  $it" }
     }
 
-    /* 卡侧:保留期提醒 */
+    /* 卡侧:各类型数据的日期范围 */
     private fun reportCard(cardRoot: Path) {
         DoctorCardAction().render(cardRoot).forEach { line -> spec.commandLine().out.println(line) }
     }

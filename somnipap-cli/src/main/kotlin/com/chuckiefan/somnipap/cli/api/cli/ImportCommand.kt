@@ -3,10 +3,9 @@ package com.chuckiefan.somnipap.cli.api.cli
 import com.chuckiefan.somnipap.cli.biz.action.LoadConfigAction
 import com.chuckiefan.somnipap.cli.biz.action.RenderImportReportAction
 import com.chuckiefan.somnipap.cli.biz.action.RenderInventoryAction
-import com.chuckiefan.somnipap.cli.biz.param.AppConfigParam
-import com.chuckiefan.somnipap.core.inventory.CardInventory
 import com.chuckiefan.somnipap.core.spi.DeviceAdapterRegistry
 import com.chuckiefan.somnipap.store.api.sdk.SomniPapStore
+import com.chuckiefan.somnipap.store.biz.param.ImportParam
 import picocli.CommandLine.Command
 import picocli.CommandLine.Model.CommandSpec
 import picocli.CommandLine.Option
@@ -47,13 +46,17 @@ class ImportCommand : Runnable {
             RenderInventoryAction().render(inventory).forEach { line -> spec.commandLine().out.println(line) }
             return
         }
-        importAndRender(cardPath, inventory, config)
+        importAndRender(
+            ImportParam(cardPath, inventory, archive ?: config.archiveDir, full) { series ->
+                resolved.adapter.readSamples(cardPath, series)
+            },
+            db ?: config.dbPath,
+        )
     }
 
     /* 正式导入:写库并归档,打印逐夜结果 */
-    private fun importAndRender(cardPath: Path, inventory: CardInventory, config: AppConfigParam) {
-        val store = SomniPapStore(db ?: config.dbPath, archive ?: config.archiveDir)
-        val report = store.import(cardPath, inventory, full)
+    private fun importAndRender(request: ImportParam, dbPath: Path) {
+        val report = SomniPapStore(dbPath).import(request)
         RenderImportReportAction().render(report).forEach { line -> spec.commandLine().out.println(line) }
     }
 }

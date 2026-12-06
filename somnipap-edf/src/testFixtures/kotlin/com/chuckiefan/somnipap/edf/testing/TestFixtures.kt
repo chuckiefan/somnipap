@@ -69,6 +69,36 @@ object TestFixtures {
         EdfFixtureWriter.write(scalingSpec(path))
     }
 
+    /**
+     * 写量程为 0..100 的单信号普通 EDF,四条记录的数字值依次为 -1(哨兵)、0、50、101(越界),
+     * 用于验证越出量程的样本读出 NaN。
+     */
+    fun writeRangingEdf(path: Path) {
+        val signal =
+            FixtureSignal(
+                label = "Leak",
+                unit = "L/s",
+                samplesPerRecord = 1,
+                physicalMinimum = 0.0,
+                physicalMaximum = 2.0,
+                digitalMinimum = 0,
+                digitalMaximum = 100,
+            )
+        val records = listOf(-1, 0, 50, 101).map { FixtureRecord(samples = listOf(shortArrayOf(it.toShort()))) }
+        EdfFixtureWriter.write(plainSpec(path, listOf(signal), records))
+    }
+
+    /** Crc16 信号:16 位数字全幅,物理值等于数字值 */
+    fun crc16Signal(): FixtureSignal = FixtureSignal(
+        label = "Crc16",
+        unit = "",
+        samplesPerRecord = 1,
+        physicalMinimum = -32768.0,
+        physicalMaximum = 32767.0,
+        digitalMinimum = -32768,
+        digitalMaximum = 32767,
+    )
+
     /* 普通夹具的写出定义:公共头部字段在此归一 */
     private fun plainSpec(path: Path, signals: List<FixtureSignal>, records: List<FixtureRecord>): FixtureSpec = FixtureSpec(
         path = path,

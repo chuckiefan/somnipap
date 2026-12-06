@@ -17,6 +17,15 @@ class ArchiveWriterWrapper(cardRoot: Path, archiveRoot: Path) {
     /* 根目录取绝对规范形态,使越界断言(startsWith)对 ../ 形态可靠 */
     private val archiveRoot = archiveRoot.toAbsolutePath().normalize()
 
+    /** 归档根目录就绪:不存在时一次建全多级目录(导入开始时调用) */
+    fun createRoot() {
+        try {
+            Files.createDirectories(archiveRoot)
+        } catch (e: IOException) {
+            throw StoreException("归档目录创建失败: $archiveRoot: ${e.message}", e)
+        }
+    }
+
     /** 复制归档文件(带 CRC 伴生文件),返回归档后的数据文件字节数;归档已存在同大小时跳过 */
     fun copyWithCrc(sourceRelative: String, targetRelative: String, bytes: Long): Long {
         copyOne(sourceRelative, targetRelative, bytes)

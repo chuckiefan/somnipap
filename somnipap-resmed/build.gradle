@@ -8,3 +8,17 @@ dependencies {
     testImplementation(testFixtures(project(':somnipap-edf')))
     testFixturesImplementation(testFixtures(project(':somnipap-edf')))
 }
+
+tasks.withType(Test).configureEach {
+    // 真实卡验证入口:卡根目录经系统属性传入,缺省时 RealCardValidationTest 自动跳过。
+    // 用法:./gradlew :somnipap-resmed:test -Dsomnipap.card=<卡根目录>
+    // 再给出 OSCAR 导出所在目录时,同时跑 OscarCrossCheckTest(与 OSCAR 详细数据导出逐项对照),缺省时它自动跳过。
+    def card = System.getProperty('somnipap.card')
+    if (card != null) {
+        systemProperty 'somnipap.card', card
+    }
+    def oscar = System.getProperty('somnipap.oscar')
+    if (oscar != null) {
+        systemProperty 'somnipap.oscar', oscar
+    }
+}

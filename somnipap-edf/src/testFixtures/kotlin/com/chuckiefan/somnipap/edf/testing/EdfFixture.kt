@@ -12,6 +12,8 @@ data class FixtureSignal(
     /** 标签字段的写出编码,默认 US_ASCII;非 ASCII 标签约束测试用 UTF-8 或 GBK 落盘高位字节 */
     val labelCharset: Charset = Charsets.US_ASCII,
     val unit: String = "u",
+    /** 单位字段的写出编码,默认 US_ASCII;UTF-8 单位测试用它落盘高位字节 */
+    val unitCharset: Charset = Charsets.US_ASCII,
     val samplesPerRecord: Int,
     val physicalMinimum: Double = -2048.0,
     val physicalMaximum: Double = 2047.0,
@@ -47,6 +49,10 @@ data class FixtureSpec(
     val recordDurationSeconds: Long,
     val signals: List<FixtureSignal>,
     val records: List<FixtureRecord>,
+    /** EDF+ 标注通道放在数据信号之前(真实 S10 的 EVE/CSL 形态);默认追加在数据信号之后 */
+    val annotationFirst: Boolean = false,
+    /** 只写文件头:记录数字段写 -1,不写数据记录(真实 S10 的零记录文件) */
+    val headerOnly: Boolean = false,
 ) {
     /** 是否按 EDF+ 写出 */
     val plus: Boolean
@@ -102,7 +108,7 @@ object EdfFixtureWriter {
     /* 校验定义与样本形状的一致性;EDF+ 允许无数据信号的纯标注文件 */
     private fun validate(spec: FixtureSpec) {
         require(spec.signals.isNotEmpty() || spec.plus) { "数据信号与标注通道不可同时为空" }
-        require(spec.records.isNotEmpty()) { "至少要有一条数据记录" }
+        require(spec.records.isNotEmpty() || spec.headerOnly) { "至少要有一条数据记录,或显式声明只写文件头" }
         spec.records.forEachIndexed { r, record ->
             require(record.samples.size == spec.signals.size) {
                 "记录 $r 的样本数组数 ${record.samples.size} 与信号数 ${spec.signals.size} 不一致"
@@ -124,7 +130,7 @@ object EdfFixtureWriter {
             return FixtureLayout(emptyList(), 0, spec.signals.size)
         }
         val tals = spec.records.mapIndexed { r, record -> recordTals(r, record, spec.recordDurationSeconds) }
-        val bytesPerRecord = (tals.maxOf { it.size } + 1) / 2 * 2
+        val bytesPerRecord = ((tals.maxOfOrNull { it.size } ?: 0) + 1) / 2 * 2
         return FixtureLayout(
             annotationTals = tals,
             annotationSamplesPerRecord = bytesPerRecord / 2,
@@ -146,7 +152,7 @@ object EdfFixtureWriter {
         out.write(text("%02d.%02d.%02d".format(Locale.ROOT, spec.start.hour, spec.start.minute, spec.start.second), 8))
         out.write(number((1 + layout.totalSignals) * 256L, 8))
         out.write(text(spec.reserved ?: "", 44))
-        out.write(number(spec.records.size.toLong(), 8))
+        out.write(number(if (spec.headerOnly) -1L else spec.records.size.toLong(), 8))
         out.write(number(spec.recordDurationSeconds, 8))
         out.write(number(layout.totalSignals.toLong(), 4))
     }
@@ -166,7 +172,7 @@ object EdfFixtureWriter {
     private fun writeHeadSubheaderFields(out: FileOutputStream, channels: List<FixtureSignal>) {
         channels.forEach { out.write(text(it.label, 16, it.labelCharset)) }
         channels.forEach { out.write(text(it.transducer, 80)) }
-        channels.forEach { out.write(text(it.unit, 8)) }
+        channels.forEach { out.write(text(it.unit, 8, it.unitCharset)) }
         channels.forEach { out.write(number(it.physicalMinimum, 8)) }
         channels.forEach { out.write(number(it.physicalMaximum, 8)) }
     }
@@ -180,11 +186,11 @@ object EdfFixtureWriter {
         channels.forEach { out.write(text("", 32)) }
     }
 
-    /* 子头写出的通道清单:数据信号,EDF+ 追加标注通道 */
-    private fun allChannels(spec: FixtureSpec, layout: FixtureLayout): List<FixtureSignal> = if (spec.plus) {
-        spec.signals + annotationChannel(layout.annotationSamplesPerRecord)
-    } else {
-        spec.signals
+    /* 子头写出的通道清单:数据信号;EDF+ 按选项把标注通道放在最前或最后 */
+    private fun allChannels(spec: FixtureSpec, layout: FixtureLayout): List<FixtureSignal> = when {
+        !spec.plus -> spec.signals
+        spec.annotationFirst -> listOf(annotationChannel(layout.annotationSamplesPerRecord)) + spec.signals
+        else -> spec.signals + annotationChannel(layout.annotationSamplesPerRecord)
     }
 
     /* EDF+ 标注通道的子头定义 */
@@ -198,18 +204,25 @@ object EdfFixtureWriter {
         digitalMaximum = 32767,
     )
 
-    /* 数据记录区:每条记录内按信号顺序交错;EDF+ 记录尾部是标注内容加 0x00 填充 */
+    /* 数据记录区:每条记录内按信号顺序交错;标注通道按选项在最前或最后,内容为 TAL 字节加 0x00 填充 */
     private fun writeDataRecords(out: FileOutputStream, spec: FixtureSpec, layout: FixtureLayout) {
         spec.records.forEachIndexed { r, record ->
+            if (spec.plus && spec.annotationFirst) {
+                out.write(annotationBlock(layout, r))
+            }
             record.samples.forEach { samples ->
                 samples.forEach { out.writeLeShort(it.toInt()) }
             }
-            if (spec.plus) {
-                val tals = layout.annotationTals[r].toByteArray()
-                out.write(tals)
-                repeat(layout.annotationSamplesPerRecord * 2 - tals.size) { out.write(0) }
+            if (spec.plus && !spec.annotationFirst) {
+                out.write(annotationBlock(layout, r))
             }
         }
+    }
+
+    /* 单条记录的标注通道内容:TAL 字节加 0x00 填充到通道宽度 */
+    private fun annotationBlock(layout: FixtureLayout, recordIndex: Int): ByteArray {
+        val tals = layout.annotationTals[recordIndex].toByteArray()
+        return tals + ByteArray(layout.annotationSamplesPerRecord * 2 - tals.size)
     }
 
     /* 每条记录的标注通道内容:时间基准标注 + 本记录携带的标注,按 TAL 语法串接 */
@@ -221,9 +234,9 @@ object EdfFixtureWriter {
     }
 
     /**
-     * 组装单个标注的 TAL 字节序列。底层库要求:时长控制字节(0x15)必须紧跟
-     * 起始时刻数字(由它闭合起始字段),时长字段再以 0x15 闭合;无时长时
-     * 起始字段由 0x15 闭合。即:+起始 [21 时长] 20 文本 20 00。
+     * 组装单个标注的 TAL 字节序列(EDF+ 约定):带时长时,起始时刻以时长控制字节(0x15)
+     * 闭合、时长再以 0x14 闭合;无时长时起始时刻直接以 0x14 闭合。
+     * 即:+起始 [21 时长] 20 文本 20 00。
      */
     private fun tal(onsetSeconds: Double, durationSeconds: Double?, text: String): List<Byte> {
         val bytes = ArrayList<Byte>()
@@ -245,7 +258,7 @@ object EdfFixtureWriter {
 
     /** EDF 数字的文本形式:整数直接写,小数带 8 位小数(Locale.ROOT,防逗号小数点环境产出非法字段) */
     private fun edfNumber(value: Double): String = if (value == Math.floor(value) && !value.isInfinite()) {
-        "${value.toLong()}.00000000"
+        value.toLong().toString()
     } else {
         "%.8f".format(Locale.ROOT, value)
     }
@@ -263,7 +276,7 @@ object EdfFixtureWriter {
         write((value shr 8) and 0xFF)
     }
 
-    /** 数字字段:左对齐(数字在前,空格补位)——EDFlib 的校验器只接受这种形式 */
+    /** 数字字段:左对齐(数字在前,空格补位) */
     private fun number(value: Long, width: Int): ByteArray = text(value.toString(), width)
 
     private fun number(value: Double, width: Int): ByteArray = text(
