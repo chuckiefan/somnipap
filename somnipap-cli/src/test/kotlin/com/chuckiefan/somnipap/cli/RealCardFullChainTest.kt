@@ -170,7 +170,8 @@ class RealCardFullChainTest {
         val summary = callTool(client, "get_session_summary", """{"date":"${chosen.date}"}""")
         val summaryBlock = summary["summary"] as? Map<*, *>
         assertThat(summaryBlock != null).withFailMessage("样夜应有汇总块").isTrue()
-        assertThat(summaryBlock?.containsKey("ahi") == true).withFailMessage("汇总里应有 AHI 数值").isTrue()
+        /* 键恒存在、值可为 JSON null,断言取值是数值而不是只看键 */
+        assertThat(summaryBlock?.get("ahi")).withFailMessage("汇总里应有 AHI 数值").isInstanceOf(Number::class.java)
 
         val statistics =
             callTool(client, "get_period_statistics", """{"from":"${dates.first()}","to":"${dates.last()}"}""")

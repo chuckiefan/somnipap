@@ -86,11 +86,12 @@ class RealCardValidationTest {
         }
     }
 
-    /* 有非 STR 文件的夜必须有每夜汇总 */
+    /* 有非 STR 文件的夜必须有带取值的每夜汇总;适配层对任何一夜都给出汇总对象,只判非空恒成立 */
     private fun assertSummaryPresent(index: Int, session: SessionInventory) {
         val hasDataFile = session.files.any { it.kind != FileKind.STR }
         if (hasDataFile) {
-            check(session.summary != null) { "夜 $index 有非 STR 文件但没有每夜汇总" }
+            val summary = session.summary
+            check(summary?.maskOnMinutes != null || summary?.ahi != null) { "夜 $index 有非 STR 文件但汇总没有取值" }
         }
     }
 

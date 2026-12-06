@@ -77,14 +77,9 @@ class RealSampleValidationTest {
         }
     }
 
-    /* 基本一致性:信号清单完整,每个信号有名称与有效采样定义 */
+    /* 基本一致性:信号清单非空,每个信号有标签;记录数与采样数的非负性由读取层打开时保证,不在此重复 */
     private fun assertSignalListValid(reader: EdfFileReader) {
         check(reader.signals.isNotEmpty()) { "信号清单为空" }
-        check(reader.header.recordCount >= 0) { "记录数为负" }
-        reader.signals.forEach { s ->
-            check(s.label.isNotEmpty()) { "信号 ${s.index} 标签为空" }
-            check(s.samplesPerRecord >= 0) { "信号 ${s.index}(${s.label})单记录采样数为负" }
-            check(s.totalSamples >= 0) { "信号 ${s.index}(${s.label})总采样数为负" }
-        }
+        reader.signals.forEach { check(it.label.isNotEmpty()) { "信号 ${it.index} 标签为空" } }
     }
 }

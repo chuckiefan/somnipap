@@ -113,7 +113,7 @@ private data class EventKey(val type: RespiratoryEventType, val time: LocalDateT
 
 /* OSCAR 详细数据导出:四列(时刻、会话参照、名称、数值) */
 private class OscarDetailsExport(rows: List<OscarRow>) {
-    /* 全部行:去重后按时刻升序(同一时刻的行保持导出顺序) */
+    /* 全部行:去重后按时刻升序(同一时刻的行保持 CSV 的文件名序与其中的行序) */
     val rows: List<OscarRow> = rows.distinct().sortedBy { it.time }
     private val steps: Map<String, OscarStep> = OscarNames.CHANNELS.associate { it.name to OscarStep(rowsOf(it.name)) }
 
@@ -149,8 +149,9 @@ private class OscarDetailsExport(rows: List<OscarRow>) {
             return OscarDetailsExport(rows)
         }
 
+        /* 导出目录下的 CSV 按文件名排序,合并结果不依赖目录的枚举顺序 */
         private fun csvFiles(dir: Path): List<Path> =
-            Files.list(dir).use { files -> files.filter { Files.isRegularFile(it) && isCsvName(it) }.toList() }
+            Files.list(dir).use { files -> files.filter { Files.isRegularFile(it) && isCsvName(it) }.sorted().toList() }
 
         private fun isCsvName(path: Path): Boolean = path.fileName.toString().contains("csv", ignoreCase = true)
 
