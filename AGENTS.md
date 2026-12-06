@@ -11,7 +11,7 @@
 
 - **改动解析相关代码**(`somnipap-edf`、`somnipap-resmed`)之前,读 `CONTRIBUTING.md` 的清洁室红线(格式依据只取格式事实和自有样本实测,不读、不译、不复制 OSCAR 源码)和 `docs/resmed-s10-format.md`(ResMed S10 格式事实底册)。
 - **按计划推进某个开发阶段**时,读 `docs/PLANNING.md` 中对应阶段的小节(交付物、验收标准)和第 9 节决策记录总表。该文件只存在于本地(含个人信息,已加入 `.gitignore`),保持它不进版本库。
-- **拿真实 SD 卡样本做测试**时:`samples/` 已被 `.gitignore` 忽略,只放本地。样本以及从样本里读出的任何原始数值(序列号、逐夜数值、处方设置)不得进入版本库、文档或提交信息;测试里引用真实卡时只输出计数。
+- **拿真实 SD 卡样本做测试**时:`samples/`(SD 卡副本、OSCAR 导出等)已被 `.gitignore` 忽略,只放本地。样本以及从样本里读出的任何原始数值(序列号、逐夜数值、处方设置)不得进入版本库、文档或提交信息;测试里引用真实卡时只输出计数。
 
 ## 完成标准与工作流
 
@@ -25,4 +25,5 @@
 >
 > - `./gradlew :somnipap-edf:test -Dsomnipap.edf.samples=<单个 .edf 文件或目录>`
 > - `./gradlew :somnipap-resmed:test -Dsomnipap.card=<卡根目录>`
+>   - 再加 `-Dsomnipap.oscar=<OSCAR 导出所在目录>`:把读出的呼吸事件与 2 秒趋势样本和 OSCAR 的详细数据导出逐项对照(只拿导出的数值做对照,不涉及 OSCAR 的源码与文档)
 > - `./gradlew :somnipap-cli:test -Dsomnipap.card=<卡根目录>`
