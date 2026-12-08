@@ -57,6 +57,7 @@ class StubSessionQuery : SessionQuery {
         return TrendSeriesSet(
             date,
             intervalMinutes,
+            date.atTime(21, 30, 5),
             listOf(TrendPointSeries(TrendChannel.LEAK, 1, listOf(12.5))),
         )
     }

@@ -287,6 +287,26 @@ class McpContractTest {
         assertThat(content["text"].toString()).contains("2026-11-30")
     }
 
+    @Test
+    fun `趋势响应带夜起点作时间锚点`() {
+        val payload = payloadOf(request(27, "tools/call", """{"name":"get_session_trends","arguments":{"date":"2026-11-30"}}"""))
+
+        /* 第 i 个点覆盖 [start_at + i × interval_minutes, start_at + (i + 1) × interval_minutes) */
+        assertThat(payload["interval_minutes"]).isEqualTo(5)
+        assertThat(payload["start_at"]).isEqualTo("2026-11-30T21:30:05")
+        val series = (payload["series"] as List<*>).single() as Map<*, *>
+        assertThat(series["channel"]).isEqualTo("LEAK")
+        assertThat((series["points"] as List<*>).single()).isEqualTo(12.5)
+    }
+
+    @Test
+    fun `趋势工具描述说明时间锚点的用法`() {
+        val tools = resultOf(request(28, "tools/list", "{}"))["tools"] as List<*>
+        val trends = tools.filterIsInstance<Map<*, *>>().single { it["name"] == "get_session_trends" }
+
+        assertThat(trends["description"].toString()).contains("start_at")
+    }
+
     /* 请求行拼装与响应解析 */
     private fun request(id: Int, method: String, params: String): String =
         client.request("""{"jsonrpc":"2.0","id":$id,"method":"$method","params":$params}""") ?: error("服务端关闭")

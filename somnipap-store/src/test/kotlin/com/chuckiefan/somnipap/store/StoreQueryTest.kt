@@ -117,6 +117,18 @@ class StoreQueryTest {
     }
 
     @Test
+    fun `聚合趋势以夜起点作时间锚点`() {
+        StoreCardFixtures.writeCardFiles(cardRoot(), nights = 1)
+        val store = store()
+        importFixture(store, nights = 1)
+
+        val set = store.query().trendSeries(firstNight, listOf(TrendChannel.LEAK), 5)
+
+        /* 第 i 个点覆盖 [夜起点 + i × 区间, 夜起点 + (i + 1) × 区间);夹具夜起点是 21:30:05 */
+        assertThat(requireNotNull(set).startAt).isEqualTo(firstNight.atTime(21, 30, 5))
+    }
+
+    @Test
     fun `事件页含截断标记与绝对时刻`() {
         StoreCardFixtures.writeCardFiles(cardRoot(), nights = 1)
         val store = store()
