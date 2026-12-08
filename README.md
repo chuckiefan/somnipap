@@ -66,6 +66,8 @@ java -jar somnipap-0.1.0-all.jar import --card /Volumes/RESMED
 }
 ```
 
+> `command` 里的 `java` 须为 JDK 21 或更高。系统默认的 `java` 版本较低时(用 `java -version` 查看),把它换成 JDK 21 的绝对路径,例如 `/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home/bin/java`。ZCode 在 Settings → MCP 里添加,命令与参数同上。
+
 **Claude Code** 命令行接入:
 
 ```bash
@@ -90,7 +92,7 @@ claude mcp add somnipap -- java -jar /path/to/somnipap-0.1.0-all.jar serve
 |---|---|---|
 | `list_sessions` | 夜列表:日期、使用时长、AHI 概览(首选入口);超限时保留最近的夜 | 默认 30 夜,上限 100 |
 | `get_session_summary` | 单夜总览:全部汇总指标与当日治疗设置 | 单夜 |
-| `get_session_trends` | 单夜聚合趋势:指定通道按分钟区间归并 | 默认 5 分钟区间,上限 2000 点 |
+| `get_session_trends` | 单夜聚合趋势:指定通道按分钟区间归并;第 i 个点自 `start_at + i × 区间` 起 | 默认 5 分钟区间,上限 2000 点 |
 | `list_respiratory_events` | 单夜呼吸事件清单:时刻、类型与时长 | 默认 200,上限 200 |
 | `get_period_statistics` | 跨夜统计:逐夜序列与指标均值/中位数 | 上限 400 夜 |
 | `get_therapy_settings` | 治疗设置:模式、压力上下限与 EPR | 单夜 |

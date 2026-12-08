@@ -66,6 +66,8 @@ The command prints a summary (how many nights were imported, refreshed and skipp
 }
 ```
 
+> The `java` in `command` must be JDK 21 or newer. If the system default `java` is older (check with `java -version`), replace it with the absolute path of a JDK 21 `java`, e.g. `/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home/bin/java`. In ZCode, add the server under Settings → MCP with the same command and arguments.
+
 **Claude Code**:
 
 ```bash
@@ -90,7 +92,7 @@ Server name `somnipap`, stdio transport. Seven query tools:
 |---|---|---|
 | `list_sessions` | Night list: date, usage, AHI overview (best entry point); keeps the most recent nights when truncated | default 30 nights, max 100 |
 | `get_session_summary` | One-night overview: all summary metrics plus therapy settings | single night |
-| `get_session_trends` | One-night aggregate trends by minute interval | default 5 min bins, max 2000 points |
+| `get_session_trends` | One-night aggregate trends by minute interval; point i starts at `start_at + i × interval` | default 5 min bins, max 2000 points |
 | `list_respiratory_events` | One-night event list: time, type, duration | max 200 |
 | `get_period_statistics` | Multi-night statistics: per-night series and metric means/medians | max 400 nights |
 | `get_therapy_settings` | Therapy settings: mode, pressure limits, EPR | single night |
