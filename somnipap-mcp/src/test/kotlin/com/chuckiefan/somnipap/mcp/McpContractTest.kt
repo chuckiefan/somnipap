@@ -2,6 +2,8 @@ package com.chuckiefan.somnipap.mcp
 
 import com.chuckiefan.somnipap.core.event.RespiratoryEventType
 import com.chuckiefan.somnipap.core.query.SessionQuery
+import com.chuckiefan.somnipap.core.query.TrendSeriesSet
+import com.chuckiefan.somnipap.core.trend.TrendChannel
 import com.chuckiefan.somnipap.mcp.testing.StdioTestClient
 import com.chuckiefan.somnipap.mcp.testing.StubSessionQuery
 import org.assertj.core.api.Assertions.assertThat
@@ -304,7 +306,33 @@ class McpContractTest {
         val tools = resultOf(request(28, "tools/list", "{}"))["tools"] as List<*>
         val trends = tools.filterIsInstance<Map<*, *>>().single { it["name"] == "get_session_trends" }
 
-        assertThat(trends["description"].toString()).contains("start_at")
+        assertThat(trends["description"].toString()).contains("start_at").contains("interval_minutes")
+
+        /* 锚点缺失时模型无从定位钟点,描述须说明 */
+        assertThat(trends["description"].toString()).contains("start_at 为 null")
+    }
+
+    @Test
+    fun `夜起点未知时趋势响应的 start_at 为空`() {
+        /* 夜起点缺失的查询桩:趋势结果的时间锚点为 null */
+        val unknownAnchor =
+            object : SessionQuery by StubSessionQuery() {
+                override fun trendSeries(date: LocalDate, channels: Collection<TrendChannel>, intervalMinutes: Int): TrendSeriesSet? =
+                    StubSessionQuery().trendSeries(date, channels, intervalMinutes)?.copy(startAt = null)
+            }
+        val client = StdioTestClient(unknownAnchor)
+        try {
+            client.initialize("""{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}""")
+            val response = client.request(callLine(2, "get_session_trends", """{"date":"2026-11-30"}""")) ?: error("服务端关闭")
+            val body = bodyOfLine(response)
+
+            /* 键恒存在、值为 JSON null */
+            assertThat(body.containsKey("start_at")).isTrue()
+            assertThat(body["start_at"]).isNull()
+            assertThat(body["interval_minutes"]).isEqualTo(5)
+        } finally {
+            client.close()
+        }
     }
 
     /* 请求行拼装与响应解析 */
@@ -314,6 +342,13 @@ class McpContractTest {
     /* tools/call 请求行(自建客户端的测试用) */
     private fun callLine(id: Int, name: String, args: String): String =
         """{"jsonrpc":"2.0","id":$id,"method":"tools/call","params":{"name":"$name","arguments":$args}}"""
+
+    /* 自建客户端的响应行里取业务载荷 */
+    private fun bodyOfLine(response: String): Map<*, *> {
+        val result = mapper.readValue(response, Map::class.java)["result"] as Map<*, *>
+        val text = ((result["content"] as List<*>).first() as Map<*, *>)["text"].toString()
+        return mapper.readValue(text, Map::class.java)
+    }
 
     private fun resultOf(response: String): Map<*, *> = mapper.readValue(response, Map::class.java)["result"] as Map<*, *>
 
