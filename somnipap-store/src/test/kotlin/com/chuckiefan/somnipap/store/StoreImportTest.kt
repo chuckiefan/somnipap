@@ -252,6 +252,17 @@ class StoreImportTest {
     }
 
     @Test
+    fun `夜终点取最晚事件的时刻`() {
+        StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
+        val store = SomniPapStore(dbPath)
+        store.import(importReq(StoreCardFixtures.inventoryOf(nights = 1)))
+
+        /* 样本只覆盖到 21:30:17,两条事件在 22:30:05 与 23:30:05:终点取最晚的事件 */
+        assertThat(requireNotNull(store.query().sessionDetail(StoreCardFixtures.firstNight())).endAt)
+            .isEqualTo(StoreCardFixtures.firstNight().atTime(23, 30, 5))
+    }
+
+    @Test
     fun `最早的文件滚出后夜起点不变`() {
         val night = StoreCardFixtures.firstNight()
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)
