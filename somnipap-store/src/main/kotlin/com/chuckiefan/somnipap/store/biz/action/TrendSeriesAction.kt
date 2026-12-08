@@ -16,6 +16,7 @@ import java.time.LocalDate
 /**
  * 聚合趋势查询:从分钟预聚合表按区间归并;点值为区间内分钟均值的均值,
  * 该区间无样本时为断点(null);尾部空区间截断,不留无效点。
+ * 分钟序号相对夜起点,结果以夜起点作时间锚点。
  */
 class TrendSeriesAction {
     /** 查询该夜的聚合趋势;该夜不存在时返回 null */
@@ -25,7 +26,7 @@ class TrendSeriesAction {
         val session = SessionService().findByDate(conn, device.id, param.sessionDate) ?: return null
         val sessionId = requireNotNull(session.id) { "夜行缺少主键" }
         val minutes = TrendMinuteService().listByRange(conn, MinuteRangeParam(sessionId, 0, MINUTES_PER_DAY - 1))
-        return TrendSeriesSet(param.sessionDate, param.intervalMinutes, seriesOf(param, minutes))
+        return TrendSeriesSet(param.sessionDate, param.intervalMinutes, session.startAt, seriesOf(param, minutes))
     }
 
     /* 逐通道聚合出点列 */
@@ -49,7 +50,7 @@ class TrendSeriesAction {
     }
 
     private companion object {
-        /* 治疗夜固定 24 小时(正午到次日正午) */
+        /* 夜内分钟偏移的上限(治疗夜是正午到次日正午,夜起点落在其中,偏移不足 24 小时) */
         const val MINUTES_PER_DAY = 24L * 60
     }
 }

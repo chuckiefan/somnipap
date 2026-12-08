@@ -181,7 +181,10 @@ class SomniPapMcpServer(private val query: SessionQuery) {
             mapOf(
                 ToolCatalog.LIST_SESSIONS to "夜列表:日期、使用时长、AHI 概览(模型的首选入口;默认返回最近 30 夜)",
                 ToolCatalog.GET_SESSION_SUMMARY to "单夜总览:全部汇总指标与当日治疗设置",
-                ToolCatalog.GET_SESSION_TRENDS to "单夜聚合趋势:指定通道按分钟区间归并的序列",
+                ToolCatalog.GET_SESSION_TRENDS to
+                    "单夜聚合趋势:指定通道按分钟区间归并的序列。start_at 是时间锚点:" +
+                    "第 i 个点覆盖 [start_at + i × interval_minutes, start_at + (i + 1) × interval_minutes),无数据的区间为 null;" +
+                    "start_at 为 null 时无法定位钟点",
                 ToolCatalog.LIST_RESPIRATORY_EVENTS to "单夜呼吸事件清单:时刻、类型与时长",
                 ToolCatalog.GET_PERIOD_STATISTICS to "跨夜统计:逐夜序列与所选指标的均值/中位数",
                 ToolCatalog.GET_THERAPY_SETTINGS to "治疗设置:模式、压力上下限与 EPR(可省日期取最新夜)",

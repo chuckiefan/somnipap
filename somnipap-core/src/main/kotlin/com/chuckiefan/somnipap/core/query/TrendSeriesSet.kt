@@ -2,6 +2,7 @@ package com.chuckiefan.somnipap.core.query
 
 import com.chuckiefan.somnipap.core.trend.TrendChannel
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /** 一个通道的聚合趋势序列 */
 data class TrendPointSeries(
@@ -18,5 +19,7 @@ data class TrendSeriesSet(
     val sessionDate: LocalDate,
     /** 聚合区间(分钟) */
     val intervalMinutes: Int,
+    /** 时间锚点(夜起点):第 i 个点是 [startAt + i × intervalMinutes, startAt + (i + 1) × intervalMinutes) 内分钟均值的均值;夜起点未知时为 null */
+    val startAt: LocalDateTime?,
     val series: List<TrendPointSeries>,
 )
