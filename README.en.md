@@ -132,7 +132,7 @@ transport = "stdio"
 | `somnipap import --card <path> [--full] [--dry-run]` | Scan, parse, import; incremental by default |
 | `somnipap serve [--db <path>] [--transport stdio\|http]` | Start the MCP server (stdio only today) |
 | `somnipap query night <date>` | One-night detail check |
-| `somnipap query trend <date> [--interval 5m] [--channels LEAK,...]` | Aggregate trend check |
+| `somnipap query trend <date> [--interval 5] [--channels LEAK,...]` | Aggregate trend check |
 | `somnipap query events <date> [--type ...] [--limit ...]` | Event list check |
 | `somnipap info` | Device info and data coverage |
 | `somnipap doctor [--card <path>]` | Database overview, integrity check, unknown-label report, per-type date ranges on the card |
@@ -145,7 +145,7 @@ Published sources say ResMed devices roll SD card data: PLD trends kept **30 day
 
 `doctor --card` reports the earliest and latest dates of each data type on the card instead of estimating expiry. Nights already imported stay in your local database forever (imports merge per file and never wipe history on rescan).
 
-> BRP waveforms are currently archived but not yet parsed into per-breath parameters (roadmap: next cycle).
+> BRP waveforms are currently archived but not yet parsed into per-breath parameters (on the roadmap).
 
 ## Privacy: data stays on your machine
 

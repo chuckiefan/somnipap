@@ -132,7 +132,7 @@ transport = "stdio"
 | `somnipap import --card <路径> [--full] [--dry-run]` | 扫卡、解析、入库;默认增量导入,`--dry-run` 只打印清单,`--full` 强制全量重扫 |
 | `somnipap serve [--db <路径>] [--transport stdio\|http]` | 启动 MCP 服务(当前仅 stdio) |
 | `somnipap query night <日期>` | 单夜详情:汇总指标、治疗设置与数据概况 |
-| `somnipap query trend <日期> [--interval 5m] [--channels LEAK,...]` | 聚合趋势核对 |
+| `somnipap query trend <日期> [--interval 5] [--channels LEAK,...]` | 聚合趋势核对 |
 | `somnipap query events <日期> [--type ...] [--limit ...]` | 事件清单核对 |
 | `somnipap info` | 设备信息与数据覆盖范围 |
 | `somnipap doctor [--card <路径>]` | 库概况、完整性检查、未识别标签报告、卡上各类型数据的日期范围 |
@@ -145,7 +145,7 @@ transport = "stdio"
 
 `doctor --card` 报告卡上各类型数据的最早与最新日期,不再推算过期;已经导入的夜永久留在本地库里(导入按文件内容合并,不会因重扫而丢历史)。
 
-> BRP 波形当前仅归档保存,尚未逐呼吸参数入库(路线图:阶段 6)。
+> BRP 波形当前仅归档保存,尚未逐呼吸参数入库(路线图中)。
 
 ## 隐私:数据不出本机
 
