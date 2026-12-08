@@ -208,6 +208,50 @@ class StoreImportTest {
     }
 
     @Test
+    fun `夜终点取样本覆盖的最晚时刻而非最后一个事件`() {
+        val night = StoreCardFixtures.firstNight()
+        /* 21:30:00 起每 2 秒一个样本,4000 个样本覆盖到 23:43:20,晚于最后一条事件(23:30) */
+        val pld = PldSpec(dataPath(night, "PLD", EVE_START), night.atTime(EVE_START), samples = 4000)
+        val eve = eveFile(night)
+        writeCardFile("STR.edf", "STR")
+        listOf(pld.path, eve.path).forEach { writeCardFile(it, it) }
+        SomniPapStore(dbPath).import(importReq(nightInventory(night, listOf(pld))))
+
+        val detail = requireNotNull(SomniPapStore(dbPath).query().sessionDetail(night))
+
+        assertThat(detail.endAt).isEqualTo(night.atTime(23, 43, 20))
+    }
+
+    @Test
+    fun `亚秒采样间隔的序列终点保留完整时长`() {
+        val night = StoreCardFixtures.firstNight()
+        val start = night.atTime(21, 30, 0)
+        val pldFile = dataPath(night, "PLD", LocalTime.of(21, 30, 0))
+        val brpFile = dataPath(night, "BRP", LocalTime.of(21, 30, 0))
+        writeCardFile("STR.edf", "STR")
+        writeCardFile(pldFile, "PLD")
+        writeCardFile(brpFile, "BRP")
+        /* 25 Hz 的 BRP 序列 1500 个样本覆盖整 60 秒,晚于 PLD 漏气序列的 6 秒;BRP 只登记不落样本 */
+        val leak = TrendSeries(TrendChannel.LEAK, start, 2.0, 3, pldFile)
+        val therapy = TrendSeries(TrendChannel.THERAPY_PRESSURE, start, 0.04, 1500, brpFile)
+        StoreCardFixtures.registerSamples(leak, listOf(10.0, 11.0, 12.0))
+        val session =
+            SessionInventory(
+                session = TherapySession(night),
+                files = listOf(ParsedFile(pldFile, FileKind.PLD, start, 3, false), ParsedFile(brpFile, FileKind.BRP, start, 1, false)),
+                summary = null,
+                settings = null,
+                trends = listOf(leak, therapy),
+                events = emptyList(),
+                unknownLabels = emptyList(),
+            )
+        val inventory = CardInventory(DeviceInfo(StoreCardFixtures.SERIAL, "ResMed"), listOf(session), emptyList())
+        SomniPapStore(dbPath).import(importReq(inventory))
+
+        assertThat(requireNotNull(SomniPapStore(dbPath).query().sessionDetail(night)).endAt).isEqualTo(start.plusMinutes(1))
+    }
+
+    @Test
     fun `最早的文件滚出后夜起点不变`() {
         val night = StoreCardFixtures.firstNight()
         StoreCardFixtures.writeCardFiles(cardRoot, nights = 1)

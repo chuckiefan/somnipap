@@ -424,10 +424,8 @@ class ImportSessionAction {
     private fun archive(target: ImportSessionTargetParam) = ArchiveWriterWrapper(target.cardRoot, target.archiveDir)
 
     /* 序列覆盖终点:起点加样本数乘间隔 */
-    private fun seriesEnd(series: TrendSeries): LocalDateTime {
-        val nanos = Math.round(series.sampleCount * series.sampleIntervalSeconds * NANOS_PER_MILLI)
-        return series.startedAt.plusNanos(nanos)
-    }
+    private fun seriesEnd(series: TrendSeries): LocalDateTime =
+        series.startedAt.plusNanos(Math.round(series.sampleCount * series.sampleIntervalSeconds * NANOS_PER_SECOND))
 
     /* 可空时刻取较晚者 */
     private fun later(a: LocalDateTime?, b: LocalDateTime?): LocalDateTime? = when {
@@ -445,7 +443,7 @@ class ImportSessionAction {
 
         const val SECONDS_PER_MINUTE = 60.0
 
-        const val NANOS_PER_MILLI = 1_000_000.0
+        const val NANOS_PER_SECOND = 1_000_000_000.0
 
         /* 采样率换算:赫兹 = 1 秒 / 采样间隔秒 */
         const val SECONDS_PER_SAMPLE_UNIT = 1.0
