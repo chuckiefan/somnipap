@@ -1,0 +1,17 @@
+{
+  "name": "somnipap",
+  "plugins": [
+    {
+      "name": "somnipap",
+      "source": "./plugins/somnipap",
+      "version": "0.1.0",
+      "description": "ResMed AirSense 10 / AirCurve 10 SD card data as a local MCP server for ZCode",
+      "displayName": "SomniPAP (夜息)",
+      "displayName_i18n": { "zh-CN": "夜息 SomniPAP" },
+      "description_i18n": {
+        "zh-CN": "瑞思迈 AirSense 10 / AirCurve 10 SD 卡数据的本地 MCP 查询服务;安装后首次启动自动从 GitHub Release 下载运行 jar(需 JDK 21+)"
+      },
+      "category": "utilities"
+    }
+  ]
+}

@@ -53,7 +53,9 @@ java -jar somnipap-0.1.0-all.jar import --card /Volumes/RESMED
 
 ### 3. 接入 MCP 客户端
 
-**ZCode / Claude Desktop 等客户端**(stdio 方式拉起服务):
+**ZCode(插件方式,推荐)**:插件市场 → 添加 → 添加插件市场,粘贴本仓库地址 `https://github.com/chuckiefan/somnipap`;添加后在"个人 → somnipap"安装"夜息 SomniPAP"。MCP 服务随插件自动接入,无需手写配置。首次启动会从 GitHub Release 下载运行 jar 到本地缓存(macOS 在 `~/Library/Caches/somnipap/`),并自动探测 JDK 21+(`JAVA_HOME`、macOS `java_home` 或 `PATH`);下载或 JDK 探测不合适时,可用环境变量 `SOMNIPAP_JAR` / `SOMNIPAP_JAVA` 直接指定路径。Windows 暂无插件脚本,请用下方手动配置。
+
+**ZCode / Claude Desktop 等客户端(手动配置,stdio 方式拉起服务)**:
 
 ```json
 {
