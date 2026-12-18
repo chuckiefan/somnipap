@@ -2,6 +2,12 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式,版本号遵循语义化版本。
 
+## [未发布]
+
+### 新增
+
+- **ZCode 插件分发**:仓库根新增 `marketplace.json` 与 `plugins/somnipap/`(插件清单与启动包装脚本)。ZCode 用户把仓库添加为插件市场即可一键安装 MCP 服务;首次启动自动从 GitHub Release 下载运行 jar 到本地缓存并探测 JDK 21+(macOS/Linux,Windows 暂走手动 MCP 配置)。
+
 ## [0.1.0] - 2026-12-08
 
 首个公开版本:从 SD 卡到自然语言查询的完整闭环。

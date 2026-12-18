@@ -1,0 +1,12 @@
+{
+  "name": "somnipap",
+  "version": "0.1.0",
+  "description": "ResMed AirSense 10 / AirCurve 10 SD card data as a local MCP server for ZCode",
+  "author": { "name": "chuckiefan" },
+  "mcpServers": {
+    "somnipap": {
+      "command": "sh",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/launch.sh", "serve"]
+    }
+  }
+}

@@ -53,7 +53,9 @@ The command prints a summary (how many nights were imported, refreshed and skipp
 
 ### 3. Connect an MCP client
 
-**ZCode / Claude Desktop and similar clients** (launches the server over stdio):
+**ZCode (plugin, recommended)**: in Plugin Marketplace → Add → Add Plugin Marketplace, paste this repository's URL `https://github.com/chuckiefan/somnipap`, then install "SomniPAP (夜息)" under Personal → somnipap. The MCP server connects together with the plugin — no hand-written config. On first start it downloads the runtime jar from the GitHub Release into a local cache (`~/Library/Caches/somnipap/` on macOS) and locates a JDK 21+ automatically (`JAVA_HOME`, macOS `java_home`, or `PATH`); if the download or the detected JDK is not what you want, point the `SOMNIPAP_JAR` / `SOMNIPAP_JAVA` environment variables at the paths yourself. Windows has no plugin script yet — use the manual config below.
+
+**ZCode / Claude Desktop and similar clients** (manual config; launches the server over stdio):
 
 ```json
 {
